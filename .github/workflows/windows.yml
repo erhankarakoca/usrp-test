@@ -69,7 +69,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force C:\t | Out-Null
           Set-Content -NoNewline C:\t\image.txt '39.2'
-          $adapter = Get-NetAdapter | Where-Object InterfaceAlias -like 'vEthernet*' | Select-Object -First 1
+          $adapter = .\.github\windows\adapter.ps1
           New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress 192.168.10.2 -PrefixLength 24 | Out-Null
           Start-Sleep 4
           # started through WMI, because everything else ends together with this step
@@ -80,6 +80,7 @@ jobs:
           Get-Content C:\t\standin.txt, C:\t\standin-errors.txt
           if (-not (Select-String -Quiet 'ready' C:\t\standin.txt)) { throw 'The stand-in did not start.' }
       - uses: matlab-actions/run-command@v3
+        timeout-minutes: 8
         with:
           command: addpath('.github/windows'); check_driver('C:\t\image.txt', 'C:\t\standin.txt')
       - name: Is the stand-in still there?
