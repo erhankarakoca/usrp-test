@@ -1,0 +1,60 @@
+classdef tConnectionFaults < BenchTest
+    % Radios that are missing, blocked or misconfigured.
+    methods (Test)
+        function noRadiosIsAFailureNotAPass(tc)
+            r = tc.bench('no_radios');
+            tc.verifyEqual(r.overall, 'FAIL'); tc.verifyEmpty(r.radios); tc.verifyEqual(r.exitCode, 1);
+        end
+        function oldFirmwareNamesTheRadioAndTheFix(tc)
+            r = tc.bench('old_firmware');
+            tc.verifyEqual(tc.status(r,'192.168.10.2','Connection'), 'FAIL');       % its serial number cannot be read
+            tc.verifySubstring(tc.notes(r,'192.168.10.2','FAIL'), 'Radio Setup');
+            tc.verifySubstring(fileread(r.report), 'not readable');
+            tc.passes(r, {tc.R2,tc.B1,tc.B2});
+            tc.verifyEqual(r.overall, 'FAIL');
+        end
+        function radioThatNeedsASecondSearchIsStillFound(tc)
+            r = tc.bench('slow_usb');
+            tc.verifyEqual(sort({r.radios.serial}), sort({tc.R1,tc.R2,tc.B1,tc.B2}));
+        end
+        function otherUsrpTypesAreListedButNotAccused(tc)
+            r = tc.bench('other_radio');
+            tc.verifyEqual(tc.status(r,tc.N1,'Connection'), 'SKIP');
+            tc.verifyEqual(r.radios(strcmp({r.radios.serial},tc.N1)).verdict, 'INCOMPLETE');
+            tc.passes(r, {tc.R1,tc.B1,tc.B2});
+        end
+        function radioInUseElsewhereIsNamed(tc)
+            r = tc.bench('busy');
+            tc.verifyEqual(tc.status(r,tc.B2,'Connection'), 'FAIL');
+            tc.verifySubstring(tc.notes(r,tc.B2,'FAIL'), 'in use');
+            tc.passes(r, {tc.R1,tc.R2,tc.B1});
+        end
+        function missingAddOnIsNamed(tc)
+            r = tc.bench('missing_addon');
+            tc.verifyNotEqual(r.overall, 'PASS');
+            tc.verifyEqual(tc.status(r,tc.R1,'Connection'), 'FAIL');
+            tc.verifySubstring(tc.notes(r,tc.R1,'FAIL'), 'Wireless Testbench Support Package for NI USRP Radios');
+            tc.passes(r, {tc.B1,tc.B2});
+        end
+        function usb2PortIsExplained(tc)
+            r = tc.bench('usb2');
+            tc.verifyEqual(tc.status(r,tc.B2,'Bandwidth'), 'FAIL');
+            tc.verifySubstring(tc.notes(r,tc.B2,'FAIL'), 'USB 3');
+            tc.passes(r, {tc.R1,tc.R2,tc.B1});
+        end
+        function expectedNumberOfRadiosIsChecked(tc)
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            s = usrp_test_settings; s.expectedB210 = 3; s.expected2955 = 0; s.waitForNext = 0; %#ok<NASGU>
+            [~, r] = evalc('run_usrp_test("virtual", Scenario="one_b210", Folder=out, Show=false, Settings=s)');
+            tc.verifyEqual(r.overall, 'FAIL');
+        end
+        function realModeWithoutAddOnsFailsAndNeverUsesVirtualRadios(tc)
+            real = which('findsdru','-all'); real = real(~contains(real,'virtual_radios'));
+            tc.assumeEmpty(real, 'This computer has a USRP add-on installed.');
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; %#ok<NASGU>
+            [~, r] = evalc('run_usrp_test("real", Folder=out, Show=false)');
+            tc.verifyEqual(r.overall, 'FAIL'); tc.verifyEmpty(r.radios);
+            tc.verifySubstring(tc.notes(r,'','FAIL'), 'Communications Toolbox Support Package for USRP Radio');
+        end
+    end
+end

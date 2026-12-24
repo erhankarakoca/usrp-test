@@ -1,0 +1,21 @@
+/* the live window; the colours come from report.css */
+[hidden]{display:none!important}
+.now{margin-bottom:16px;display:flex;align-items:center;gap:18px;border-left:5px solid var(--series)}
+.now .say{flex:1;min-width:0}.now strong{display:block;font-size:22px;line-height:1.3}
+.now.wait{border-left-color:var(--good)}.now.stopped{border-left-color:var(--bad)}.now.done{border-left-color:var(--axis)}
+.pulse{width:26px;height:26px;flex:none;border-radius:50%;border:3px solid var(--grid);border-top-color:var(--series);animation:turn 1s linear infinite}
+.now.done .pulse,.now.stopped .pulse{display:none}.now.wait .pulse{border-top-color:var(--good);animation-duration:2.6s}
+@keyframes turn{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.pulse,.busy{animation:none!important}}
+.button{flex:none;background:var(--series);color:#fff;text-decoration:none;font-weight:600;padding:9px 16px;border-radius:7px}.button:hover{filter:brightness(1.08)}
+.steps{display:flex;gap:6px;list-style:none;margin:0 0 22px;padding:0}
+.steps li{flex:1;border-top:4px solid var(--grid);padding-top:6px;font-size:12.5px;color:var(--ink2)}
+.steps .past{border-color:var(--series)}.steps .now-step{border-color:var(--series);color:var(--ink);font-weight:600}
+.units{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin-bottom:22px}
+.unit header{display:flex;justify-content:space-between;align-items:center;gap:10px}.unit h3{font-size:17px}
+.unit .label{color:var(--ink2);font-size:12.5px;margin-top:10px}.unit .sn{font-size:27px;font-weight:650;line-height:1.25;overflow-wrap:anywhere;user-select:all}
+.unit.away{opacity:.72}
+.unit ul{list-style:none;margin:12px 0 0;padding:0;font-size:14px}.unit li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--grid)}
+.unit .open{color:var(--ink2)}.unit .note{font-size:13px;margin:10px 0 0;padding-left:10px;border-left:3px solid var(--bad)}.unit .note.soft{border-color:var(--warn)}
+.TESTING .icon{background:none;border:2.5px solid var(--grid);border-top-color:var(--series)}.busy{animation:turn 1s linear infinite}
+.latest{list-style:none;margin:8px 0 0;padding:0;font-size:13.5px;color:var(--ink2)}.latest li{padding:3px 0;overflow-wrap:anywhere}

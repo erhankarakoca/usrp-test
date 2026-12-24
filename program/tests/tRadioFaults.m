@@ -1,0 +1,127 @@
+classdef tRadioFaults < BenchTest
+    % Radios that answer but do not work properly. Each fault must be pinned on
+    % the right radio and channel, and the healthy radios must still pass.
+    methods (Test)
+        function deadTransmitChannel(tc)
+            r = tc.bench('dead_tx');
+            tc.verifyEqual(tc.status(r,tc.B1,'Transmit',2), 'FAIL');
+            tc.verifyEqual(tc.status(r,tc.B1,'Transmit',1), 'PASS');
+            tc.passes(r, {tc.R1,tc.R2,tc.B2});
+        end
+        function deadTransmitterIsNotRescuedByWifi(tc)
+            r = tc.bench('dead_tx_busy_wifi');
+            tc.verifyEqual({tc.status(r,tc.B1,'Transmit',1) tc.status(r,tc.B1,'Transmit',2)}, {'FAIL','FAIL'});
+            tc.passes(r, {tc.R1,tc.R2,tc.B2});
+        end
+        function deadReceiveChannel(tc)
+            r = tc.bench('dead_rx');
+            tc.verifyEqual(tc.status(r,tc.R1,'Receive',3), 'FAIL');
+            tc.verifyEqual({tc.status(r,tc.R1,'Receive',1) tc.status(r,tc.R1,'Receive',2) tc.status(r,tc.R1,'Receive',4)}, {'PASS','PASS','PASS'});
+            tc.passes(r, {tc.R2,tc.B1,tc.B2});
+        end
+        function missingAntennaIsPointedOut(tc)
+            r = tc.bench('no_antenna');                       % 38 dB weaker than its neighbours
+            tc.verifyEqual(tc.status(r,tc.R1,'Signal strength',2), 'FAIL');
+            tc.verifySubstring(tc.notes(r,tc.R1,'FAIL'), 'antenna');
+            tc.verifyFalse(contains(r.text, ' -4 dB above') || contains(r.text, ', -'), 'Negative "above the noise" is confusing.');
+            tc.verifyFalse(contains(strjoin({r.entries.note}), 'band is missing'));     % the antenna is, not the band
+            tc.verifyEqual(tc.status(r,tc.R1,'Signal strength',1), 'PASS');
+        end
+        function deadSenderDoesNotHideAMissingAntenna(tc)
+            r = tc.bench('no_antenna_and_dead_sender');
+            tc.verifyEqual(tc.status(r,tc.R1,'Signal strength',2), 'FAIL');
+            tc.verifyEqual(tc.status(r,tc.R1,'Signal strength',1), 'PASS');
+        end
+        function poorAntennaIsAWarning(tc)
+            r = tc.bench('poor_antenna');                     % 25 dB weaker: works, but look at it
+            tc.verifyEqual(tc.status(r,tc.R1,'Signal strength',2), 'WARN');
+            tc.verifySubstring(r.text, 'RESULT: PASS with');
+        end
+        function radioWithoutAnyAntennaDoesNotSimplyPass(tc)
+            r = tc.bench('bare_2955');                        % all inputs equally weak, so no neighbour to compare with
+            tc.verifyTrue(ismember(tc.status(r,tc.R1,'Signal strength'), {'WARN','FAIL'}));
+            tc.verifySubstring(tc.notes(r,tc.R1,'WARN'), 'too weak to measure the bandwidth');
+            tc.verifyFalse(contains(strjoin({r.entries.note}), 'band is missing'));
+            tc.passes(r, {tc.R2,tc.B1,tc.B2});
+        end
+        function traceOfASignalIsNotAWorkingTransmitter(tc)
+            r = tc.bench('weak_tx');
+            tc.verifyEqual({tc.status(r,tc.B1,'Transmit',1) tc.status(r,tc.B1,'Transmit',2)}, {'PASS','FAIL'});
+            tc.passes(r, {tc.R1,tc.R2,tc.B2});
+        end
+        function oneLostBurstIsForgiven(tc)
+            r = tc.bench('lost_burst'); tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
+        end
+        function senderThatCannotSendFastIsNotBlamedOnTheListener(tc)
+            r = tc.bench('wide_sender_fails');
+            tc.verifyEqual(tc.status(r,tc.B1,'Transmit'), 'FAIL');
+            tc.passes(r, {tc.R1,tc.R2,tc.B2});    % the other B210 takes over as sender
+        end
+        function transmitterThatDoesNotStopEndsTheTestWithAWarningToUnplugIt(tc)
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; %#ok<NASGU>
+            [~, r] = evalc('run_usrp_test("virtual", Scenario="stuck_on", Folder=out, Show=false)');
+            tc.verifyEqual(r.overall, 'FAIL');
+            tc.verifySubstring(strjoin({r.entries.note},' '), 'nplug');
+            tc.verifyFalse(any(strcmp({r.radios.verdict}, 'PASS')), 'Nothing was finished, so nothing may pass.');
+        end
+        function radioThatDeliversNothing(tc)
+            r = tc.bench('silent');
+            tc.verifyEqual(tc.status(r,tc.B2,'Receive'), 'FAIL');
+            tc.passes(r, {tc.R1,tc.R2,tc.B1});
+        end
+        function gainControlThatDoesNothing(tc)
+            r = tc.bench('stuck_gain');
+            tc.verifyEqual(tc.status(r,tc.B2,'Signal strength'), 'FAIL');
+            tc.passes(r, {tc.R1,tc.R2,tc.B1});
+        end
+        function halfOfTheBandMissing(tc)
+            r = tc.bench('half_band');
+            tc.verifyEqual(tc.status(r,tc.R2,'Bandwidth'), 'FAIL');
+            tc.passes(r, {tc.R1,tc.B1,tc.B2});
+        end
+        function clockFarOffIsReportedOnThatRadioOnly(tc)
+            r = tc.bench('clock_off');
+            tc.verifyEqual(tc.status(r,tc.B2,'Transmit'), 'WARN');
+            tc.verifySubstring(tc.notes(r,tc.B2,'WARN'), 'ppm');
+            tc.passes(r, {tc.R1,tc.R2,tc.B1});
+        end
+        function transmitGainThatNeedsAReleaseIsNoFault(tc)
+            r = tc.bench('lazy_gain');                       % a driver habit, not a broken radio
+            tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
+        end
+        function someoneWalkingPastDoesNotFailARadio(tc)
+            r = tc.bench('passer_by');
+            tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
+        end
+        function failingTransmitterIsNotBlamedOnTheListener(tc)
+            r = tc.bench('tx_crash');
+            tc.verifyEqual(tc.status(r,tc.B1,'Transmit'), 'FAIL');
+            tc.passes(r, {tc.R1,tc.R2,tc.B2});
+        end
+        function signalNeverCheckedWithTheTransmitterOffDoesNotCount(tc)
+            r = tc.bench('tx_crash'); L = r.results.links;
+            tc.verifyFalse(any([L.heard] & isnan([L.drop])));
+        end
+        function brokenTransmitPathDoesNotFailTheOnly2955(tc)
+            r = tc.bench('cut_tx');
+            tc.verifyEqual({tc.status(r,tc.B1,'Transmit',1) tc.status(r,tc.B1,'Transmit',2)}, {'FAIL','FAIL'});
+            tc.passes(r, {tc.R1});                            % public signals show that the 2955 is fine
+        end
+        function oneDriverHiccupIsForgivenButLogged(tc)
+            r = tc.bench('hiccup'); tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
+            tc.verifySubstring(strjoin(r.results.details), 'timeout while waiting for data');
+        end
+        function receiverSurvivesReleasingItsTransmitter(tc)
+            r = tc.bench('release_breaks_rx'); tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
+        end
+        function errorAboveTheRequiredSpeedOnlyLimitsTheSpeed(tc)
+            r = tc.bench('crash_when_fast'); tc.passes(r, {tc.R2});
+            tc.verifyEqual(r.radios(strcmp({r.radios.serial},tc.R2)).bestRate, 25e6);
+        end
+        function crashWhileTransmittingStopsTheTransmitterAndGoesOn(tc)
+            r = tc.bench('crash_on_air');                    % bench() checks that nothing is left on air
+            tc.verifyEqual(tc.status(r,tc.R1,'Receive'), 'FAIL');
+            tc.passes(r, {tc.R2,tc.B1,tc.B2});
+        end
+    end
+end

@@ -1,0 +1,61 @@
+name: Windows check
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: Real add-ons, ${{ matrix.release }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [R2026a, R2026b]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install MATLAB with both real USRP add-ons
+        id: setup
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+          cache: true
+          products: >
+            Communications_Toolbox
+            DSP_System_Toolbox
+            Signal_Processing_Toolbox
+            Wireless_Testbench
+            Communications_Toolbox_Support_Package_for_USRP_Radio
+            Wireless_Testbench_Support_Package_for_NI_USRP_Radios
+      - name: Where is MATLAB?
+        if: always()
+        shell: cmd
+        run: |
+          echo %MATLABROOT% ${{ steps.setup.outputs.matlabroot }}
+          where matlab.exe
+          reg query HKLM\SOFTWARE\MathWorks /s
+          dir "%ProgramFiles%\MATLAB"
+          ver
+          where choice.exe
+      - name: B210 first
+        if: always()
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('.github/windows'); probe('B210')
+      - name: 2955 first
+        if: always()
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('.github/windows'); probe('X310')
+      - name: The double-click file, simulated radios
+        if: always()
+        shell: cmd
+        timeout-minutes: 10
+        run: |
+          call RUN_VIRTUAL_TEST.bat < nul
+          echo exit code %ERRORLEVEL%
+          dir results

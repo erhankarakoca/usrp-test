@@ -1,0 +1,2 @@
+# Keep every file exactly as it is, so that Windows tests the same bytes people download.
+* -text
