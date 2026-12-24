@@ -54,9 +54,9 @@ BEFORE THE FIRST RUN (Windows)
 
 R2026a OR R2026b?
 -----------------
-Both work. If both are installed, the test uses R2026a. To use R2026b, press Y
-within 10 seconds after the start. Testing a B210 takes one to three minutes
-longer with R2026a, because its driver needs pauses.
+The test runs with either. If both are installed, it uses R2026a. To use
+R2026b, press Y within 10 seconds after the start. Testing a B210 takes one to
+three minutes longer with R2026a, because its driver needs pauses.
 
 A 2955 keeps its FPGA image when it is switched off, and the image has to fit
 the USRP driver (UHD) of MATLAB: UHD 4.6 in R2026a, UHD 4.9 in R2026b. Both
