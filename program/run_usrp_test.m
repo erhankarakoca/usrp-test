@@ -122,7 +122,7 @@ for k = find(focus)                                 % is it still the same radio
     if ~isempty(other) && ~strcmp(other, q.serial)
         log.add(q.serial, 'Connection', 0, 'FAIL', sprintf('another radio (%s) answers at the same address', other), ...
             'These results may be mixed up. Connect only one 2955 at a time, then test again.');
-    elseif usrptest.checkImage(log, q)
+    elseif usrptest.checkImage(log, q, settings)
         log.halt = 'The FPGA image of this 2955 was changed while MATLAB used it. The card below says more.';
     end
 end

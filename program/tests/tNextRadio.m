@@ -15,7 +15,7 @@ classdef tNextRadio < BenchTest
         end
         function radioThatPassedIsNotTestedAgain(tc)
             r = tc.bench('cable_goes_back', tc.Wait);
-            tc.verifyEqual(nnz(strcmp({r.entries.radio}, tc.R1) & strcmp({r.entries.test}, 'Connection')), 1);
+            tc.verifyEqual(nnz(strcmp({r.entries.radio}, tc.R1) & startsWith({r.entries.value}, 'USRP-2955 on')), 1);
             tc.passes(r, {tc.B1, tc.R1, tc.R2});
         end
         function repairedRadioIsTestedAgain(tc)
@@ -76,7 +76,7 @@ classdef tNextRadio < BenchTest
             [~, can] = evalc('usrptest.checkComputer(log, s)');
             evalc('log.add('''', ''Test program'', 0, ''FAIL'', ''The test stopped early'')');
             [~, here] = evalc('usrptest.uniqueRadios(findsdru)');
-            [~, focus] = evalc('usrptest.takeIn(log, can, here, here)');
+            [~, focus] = evalc('usrptest.takeIn(log, can, here, here, s)');
             tc.verifyTrue(focus); tc.verifyFalse(any(strcmp({log.entries.test}, 'Test program')));
         end
         function two2955sAtOneAddressAreNoticed(tc)

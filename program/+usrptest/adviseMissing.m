@@ -17,11 +17,12 @@ end
 if can.B210 && b210s == 0 && ~isequal(settings.expectedB210, 0)
     log.add('', 'Not connected', 0, 'INFO', 'No B210 was found', usrptest.missingB210Advice(windows.usb));
 end
-if can.X310 && ~has2955 && windows.answers2955
-    log.add('', 'Not connected', 0, 'FAIL', 'Something answers at 192.168.10.2, but MATLAB finds no USRP-2955 there', ...
+if ~can.X310 || has2955 || isequal(settings.expected2955, 0), return; end
+if windows.answers2955                              % maybe a 2955 that could not be tested, so this is no clean pass
+    log.add('', 'Not connected', 0, 'SKIP', 'Something answers at 192.168.10.2, but MATLAB finds no USRP-2955 there', ...
         ['Another program may be using the radio: close other MATLAB windows, GNU Radio and LabVIEW, or switch the radio off and on. ' ...
-        'Also allow MATLAB in the Windows firewall.']);
-elseif can.X310 && ~has2955 && ~isequal(settings.expected2955, 0)
+        'Also allow MATLAB in the Windows firewall. If it is no radio, set expected2955 to 0 in usrp_test_settings.m.']);
+else
     log.add('', 'Not connected', 0, 'INFO', 'No USRP-2955 was found', usrptest.missing2955Advice(windows.adapters));
 end
 end
