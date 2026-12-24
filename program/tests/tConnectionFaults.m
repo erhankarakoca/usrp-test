@@ -5,10 +5,11 @@ classdef tConnectionFaults < BenchTest
             r = tc.bench('no_radios');
             tc.verifyEqual(r.overall, 'FAIL'); tc.verifyEmpty(r.radios); tc.verifyEqual(r.exitCode, 1);
         end
-        function oldFirmwareNamesTheRadioAndTheFix(tc)
+        function imageThatDoesNotFitIsNamedAndLeftAlone(tc)
             r = tc.bench('old_firmware');
             tc.verifyEqual(tc.status(r,'192.168.10.2','Connection'), 'FAIL');       % its serial number cannot be read
-            tc.verifySubstring(tc.notes(r,'192.168.10.2','FAIL'), 'Radio Setup');
+            n = tc.notes(r,'192.168.10.2','FAIL');
+            for want = {'36.0','39.0',['R' version('-release')],'Do not load another image'}, tc.verifySubstring(n, want{1}); end
             tc.verifySubstring(fileread(r.report), 'not readable');
             tc.passes(r, {tc.R2,tc.B1,tc.B2});
             tc.verifyEqual(r.overall, 'FAIL');

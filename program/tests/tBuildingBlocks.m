@@ -11,6 +11,12 @@ classdef tBuildingBlocks < BenchTest
         end
     end
     methods (Test)
+        function driverMessagesGoToTheLogNotToTheBlackWindow(tc)
+            VirtualBench.current(VirtualBench('no_radios')); log = usrptest.Results('virtual'); %#ok<NASGU>
+            [text, found] = evalc('usrptest.search(log, ''192.168.10.2'')');
+            tc.verifyEmpty(text); tc.verifyEqual(found.Status, 'Not responding');
+            tc.verifySubstring(strjoin(log.details), 'is not responding');
+        end
         function tooMuchGainIsRefusedBeforeAnythingIsSent(tc)
             tx = tc.transmitter(); w = usrptest.makeTone(1e6, 1e5, 0.5); top = usrp_test_settings().maxTransmitGain;
             tc.verifyError(@() tx.start(1, w, top + 1), 'usrptest:power');

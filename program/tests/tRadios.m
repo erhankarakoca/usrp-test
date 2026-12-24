@@ -105,26 +105,68 @@ classdef tRadios < matlab.unittest.TestCase
         function gigabitAdapterWithTheUsualMtuGetsAdvice(tc)
             a = usrptest.parseAdapters(sprintf('10.0.0.7|1500|866.7 Mbps|Wi-Fi\r\n192.168.10.1|1500|1 Gbps|Ethernet 2\r\n'));
             tc.verifyEqual({a.ip}, {'10.0.0.7','192.168.10.1'});
-            t = usrptest.adapterAdvice(a, '192.168.10.2');
+            t = usrptest.adapterAdvice(a, '192.168.10.2', 'R2026a');
             tc.verifySubstring(t, '1498'); tc.verifySubstring(t, 'Ethernet 2');
+        end
+        function theUsualMtuIsFineForR2026b(tc)
+            % MathWorks advises 1498 for R2026a and 1500 for R2026b
+            a = usrptest.parseAdapters('192.168.10.1|1500|1 Gbps|Ethernet 2');
+            tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.10.2', 'R2026b'));
+            a = usrptest.parseAdapters('192.168.10.1|9000|1 Gbps|Ethernet 2');
+            tc.verifySubstring(usrptest.adapterAdvice(a, '192.168.10.2', 'R2026b'), 'advises 1500');
+            tc.verifySubstring(usrptest.adapterAdvice(a, '192.168.10.2', 'R2026a'), 'advises 1498');
         end
         function correctAdaptersGetNoAdvice(tc)
             a = usrptest.parseAdapters(sprintf('192.168.10.1|1498|1 Gbps|Ethernet 2\n192.168.40.1|9000|10 Gbps|Ethernet 3\n'));
-            tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.10.2'));
-            tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.40.2'));
+            for release = {'R2026a','R2026b'}
+                tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.10.2', release{1}));
+                tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.40.2', release{1}));
+            end
         end
         function tenGigabitAdapterWithoutJumboFramesGetsAdvice(tc)
             a = usrptest.parseAdapters('192.168.40.1|1500|10 Gbps|Ethernet 3');
-            tc.verifySubstring(usrptest.adapterAdvice(a, '192.168.40.2'), '9000');
+            for release = {'R2026a','R2026b'}, tc.verifySubstring(usrptest.adapterAdvice(a, '192.168.40.2', release{1}), '9000'); end
         end
         function unknownAdaptersGetNoAdvice(tc)
-            tc.verifyEmpty(usrptest.adapterAdvice(usrptest.parseAdapters('some error text'), '192.168.10.2'));
+            tc.verifyEmpty(usrptest.adapterAdvice(usrptest.parseAdapters('some error text'), '192.168.10.2', 'R2026a'));
         end
         function missing2955IsExplainedByTheAdapterAddress(tc)
             a = usrptest.parseAdapters('10.0.0.7|1500|866.7 Mbps|Wi-Fi');
             tc.verifySubstring(usrptest.missing2955Advice(a), '192.168.10.1');
             a = usrptest.parseAdapters('192.168.10.1|1498|1 Gbps|Ethernet 2');
             tc.verifySubstring(usrptest.missing2955Advice(a), 'firewall');      % the address is fine, look elsewhere
+        end
+
+        % ---- the FPGA image on a 2955 is not ours to change ----
+        function imageProblemLeadsToTheOtherReleaseNotToANewImage(tc)
+            error39 = 'RuntimeError: Expected FPGA compatibility number 39.0, but got 38.1:\nThe FPGA image on your device is not compatible with this host code build.';
+            t = usrptest.imageAdvice('X310', error39, 'R2026b', 'R2026a');
+            for want = {'38.1','39.0','R2026b','Do not load another image','also has MATLAB R2026a','press Y'}, tc.verifySubstring(t, want{1}); end
+            t = usrptest.imageAdvice('X310', error39, 'R2026a', '');
+            tc.verifyFalse(contains(t, 'also has MATLAB'));
+            t = usrptest.imageAdvice('X310', 'no numbers in here', 'R2026b', '');
+            tc.verifySubstring(t, 'Do not load another image');
+        end
+        function b210WithTheWrongFirmwareIsOnlyPluggedInAgain(tc)
+            t = usrptest.imageAdvice('B210', '', 'R2026b', '');
+            tc.verifySubstring(t, 'Unplug it'); tc.verifyFalse(contains(t, 'image'));
+        end
+        function noAdviceEverAsksForANewImage(tc)
+            % a cable or address fault must not end with a new image on a radio that worked
+            near = usrptest.parseAdapters('192.168.10.1|1498|1 Gbps|Ethernet 2'); far = usrptest.parseAdapters('10.0.0.7|1500|866.7 Mbps|Wi-Fi');
+            for t = {usrptest.missing2955Advice(near), usrptest.missing2955Advice(far), usrptest.missing2955Advice(near([])), ...
+                    usrptest.imageAdvice('X310','','R2026a',''), usrptest.imageAdvice('X310','','R2026b','R2026a')}
+                tc.verifyFalse(contains(t{1}, {'radioSetup','Radio Setup','sdruload','load the image'}), t{1});
+            end
+        end
+        function theProgramNeverLoadsAnImage(tc)
+            program = fileparts(fileparts(which('usrptest.Bench')));
+            files = [dir(fullfile(program,'*.m')); dir(fullfile(program,'+usrptest','*.m')); dir(fullfile(fileparts(program),'RUN_*'))];
+            tc.assertGreaterThan(numel(files), 30);
+            for f = files.'
+                t = fileread(fullfile(f.folder, f.name));
+                tc.verifyEmpty(regexpi(t, 'sdruload|radioSetup|image_loader|radioConfigurations', 'match'), f.name);
+            end
         end
         function installedButUnusableAddOnIsNotCalledMissing(tc)
             name = 'Wireless Testbench Support Package for NI USRP Radios';

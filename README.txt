@@ -2,8 +2,8 @@ USRP TEST for USRP B210 and USRP-2955
 =====================================
 
 Copy the ZIP to the PC and extract it. (If Windows blocks the files, right-click
-the ZIP before extracting, choose Properties and tick Unblock.) Then double-click
-RUN_USRP_TEST.bat.
+the ZIP before extracting, choose Properties and tick Unblock.) Then
+double-click RUN_USRP_TEST.bat.
 
 A window opens. It shows every connected radio with its serial number and fills
 in the results: receiving, transmitting, signal strength and bandwidth. The
@@ -30,16 +30,16 @@ To test a radio again that did not pass, unplug it. Wait until the window says
 
 BEFORE THE FIRST RUN (Windows)
 ------------------------------
-1. MATLAB R2026a with two add-ons (Home > Add-Ons). Each radio needs its own:
+1. MATLAB R2026a or R2026b with two add-ons (Home > Add-Ons). Each radio
+   needs its own:
      B210       Communications Toolbox Support Package for USRP Radio
      USRP-2955  Wireless Testbench Support Package for NI USRP Radios
    They need the Communications, DSP System and Signal Processing Toolboxes,
-   and the one for the 2955 also needs Wireless Testbench.
-   Run the setup that each add-on offers. For the 2955 this loads the right
-   firmware.
-   A 2955 that was only used with LabVIEW may have to be converted first, so
-   that it answers like an Ettus X310. MathWorks refers to this guide:
-   https://kb.ettus.com/Running_UHD_and_GNU_Radio_on_NI_USRP-RIO
+   and the one for the 2955 also needs Wireless Testbench. Install them in
+   every MATLAB release that you want to use.
+   Does a 2955 already work with MATLAB? Then skip the radio setup that the
+   add-on offers, and keep the image that is on the radio. The next section
+   explains why.
 2. Give the network adapter that goes to the 2955 the fixed address
    192.168.10.1, mask 255.255.255.0. The 2955 itself stays at 192.168.10.2.
 3. Connect a B210 straight to a USB 3 port, without a hub.
@@ -48,6 +48,29 @@ BEFORE THE FIRST RUN (Windows)
      USRP-2955  all 4 receive inputs
    Place the radios 0.5 to 5 metres apart.
    Do not connect a transmitter to a receiver with a bare cable.
+
+
+R2026a OR R2026b?
+-----------------
+Both work. If both are installed, the test uses R2026a. To use R2026b, press Y
+within 10 seconds after the start.
+
+A 2955 keeps its FPGA image when it is switched off, and the image has to fit
+the USRP driver (UHD) of MATLAB: UHD 4.6 in R2026a, UHD 4.9 in R2026b. Both
+ask for an image of version 39. So a 2955 that works with R2026a should work
+with R2026b as it is. The report shows the version, for example
+"FPGA image 39.2".
+
+This test never changes the image, and you should not have to either. If it
+says that the image does not fit, use the other MATLAB release.
+
+Only a 2955 that has never worked with MATLAB needs preparation: type
+radioSetupWizard in MATLAB R2026a and follow it. If the radio was only used
+with LabVIEW, it may have to be converted first, so that it answers like an
+Ettus X310. MathWorks refers to this guide:
+https://kb.ettus.com/Running_UHD_and_GNU_Radio_on_NI_USRP-RIO
+
+A B210 gets its firmware from the PC every time. There is nothing to do.
 
 
 THE FIRST RUN, STEP BY STEP
@@ -93,8 +116,8 @@ The window and the report say what to check. The most common problems:
 - 2955 not found: check that the network adapter has the address 192.168.10.1.
   Switch off any VPN and allow MATLAB in the Windows firewall.
 - A channel is much weaker than the others: antenna, cable or connector.
-- 2955 "firmware does not match": run radioSetupWizard in MATLAB, then switch
-  the radio off and on.
+- 2955 "image does not fit": do not load another image. Use the MATLAB release
+  that the radio already works with.
 - B210 not found: unplug it and use another USB 3 port.
 - "In use": close other MATLAB windows, GNU Radio or LabVIEW.
 - If a radio is told to stop sending and does not, the test ends and asks you

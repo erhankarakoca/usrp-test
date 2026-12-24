@@ -1,12 +1,12 @@
 function [info, status] = probesdru(which)
 %PROBESDRU Virtual stand-in: the text a real radio prints about itself.
 b = VirtualBench.current; k = b.lookUp(which, which); status = 0;
-head = sprintf('[INFO] [UHD] Virtual radios; UHD_4.6.0.0-virtual\n');
+head = sprintf('[INFO] [UHD] Virtual radios; UHD_%s\n', getSDRuDriverVersion);
 if isempty(k), info = [head 'Error: LookupError: KeyError: No devices found']; status = 1; return; end
 r = b.Radios(k);
 switch r.Status
     case 'Not compatible'
-        info = [head sprintf('Error: RuntimeError: Expected FPGA compatibility number 39, but got 36:\nThe FPGA image on your device is not compatible with this host code build.')]; status = 1; return
+        info = [head sprintf('Error: RuntimeError: Expected FPGA compatibility number 39.0, but got 36.0:\nThe FPGA image on your device is not compatible with this host code build.')]; status = 1; return
     case 'Busy'
         info = [head 'Error: RuntimeError: Someone else has claimed this device.']; status = 1; return
 end

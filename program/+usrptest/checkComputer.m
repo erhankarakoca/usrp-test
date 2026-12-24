@@ -7,13 +7,14 @@ can = struct('B210',false,'X310',false,'any',false,'forB210',forB210,'for2955',f
 log.computer.MATLAB = ['R' version('-release')];
 log.computer.System = computer('arch');
 if isMATLABReleaseOlderThan('R2026a')
-    log.add('', 'Computer', 0, 'FAIL', ['MATLAB ' log.computer.MATLAB], 'This test needs MATLAB R2026a or newer.');
+    log.add('', 'Computer', 0, 'FAIL', ['MATLAB ' log.computer.MATLAB], 'This test needs MATLAB R2026a or R2026b.');
     return
 end
 log.add('', 'Computer', 0, 'PASS', ['MATLAB ' log.computer.MATLAB]);
 if isempty(which('findsdru')) || isempty(which('comm.SDRuReceiver'))
     log.add('', 'Computer', 0, 'FAIL', 'MATLAB has no USRP add-on', ...
-        sprintf('In MATLAB open Home > Add-Ons and install "%s" for the B210 and "%s" for the 2955.', forB210, for2955));
+        [sprintf('In MATLAB open Home > Add-Ons and install "%s" for the B210 and "%s" for the 2955. Every MATLAB release needs its own.', ...
+        forB210, for2955) usrptest.otherRelease]);
     return
 end
 can.any = true;

@@ -8,8 +8,11 @@ fprintf('Checking radio connections...\n');
 b = VirtualBench.current;
 if isempty(char(which)), r = search(b); else, r = b.Radios(b.lookUp(which, which)); end
 if isempty(r)
-    if isempty(char(which)), s = 'No devices found'; else, s = 'Not responding'; end
-    radios = struct('Platform','','IPAddress','','SerialNum','','Status',s);
+    radios = struct('Platform','','IPAddress','','SerialNum','','Status','No devices found');
+    if isempty(char(which)), return; end
+    radios.Status = 'Not responding'; name = 'SerialNum'; if contains(char(which),'.'), name = 'IPAddress'; end
+    radios.(name) = char(which);
+    warning('VirtualBench:notResponding', 'Device at ''%s'' is not responding. Attach a device at the specified address.', char(which));
     return
 end
 status = {r.Status};

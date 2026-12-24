@@ -110,7 +110,7 @@ after = bench.run();
 log.radios(focus) = after(focus);
 for k = find(focus)                                 % is it still the same radio that answers at this address?
     q = log.radios(k); if isempty(q.address), continue; end
-    now = findsdru(q.address); other = char(now(1).SerialNum);
+    now = usrptest.search(log, q.address); other = char(now(1).SerialNum);
     if ~isempty(other) && ~strcmp(other, q.serial)
         log.add(q.serial, 'Connection', 0, 'FAIL', sprintf('another radio (%s) answers at the same address', other), ...
             'These results may be mixed up. Connect only one 2955 at a time, then test again.');

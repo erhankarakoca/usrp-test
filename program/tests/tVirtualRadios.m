@@ -145,6 +145,19 @@ classdef tVirtualRadios < matlab.unittest.TestCase
             all = findsdru; x = all(strcmp({all.Platform},'X310'));
             tc.verifyEqual(x(1).Status, 'Success');
             tc.verifyEqual(findsdru(x(1).IPAddress, StatusOnly=false).Status, 'Not compatible');
+            % the driver of both releases writes both parts of the version (UHD source, x300_impl.cpp)
+            tc.verifySubstring(probesdru(x(1).IPAddress), 'Expected FPGA compatibility number 39.0, but got 36.0:');
+        end
+        function simulatedDriverIsTheOneOfThisRelease(tc)
+            want = '4.9.0.0'; if isMATLABReleaseOlderThan('R2026b'), want = '4.6.0.0'; end
+            tc.verifySubstring(getSDRuDriverVersion, want);
+        end
+        function silentAddressAnswersLikeTheRealFunction(tc)
+            % as seen on Windows with the real add-ons of R2026a and R2026b
+            VirtualBench.current(VirtualBench('no_radios'));
+            [text, f] = evalc('findsdru(''192.168.10.2'', StatusOnly=false)');
+            tc.verifyEqual(f, struct('Platform','','IPAddress','192.168.10.2','SerialNum','','Status','Not responding'));
+            tc.verifySubstring(text, 'is not responding');
         end
         function emptyBenchAnswersLikeTheRealFunction(tc)
             VirtualBench.current(VirtualBench('no_radios'));

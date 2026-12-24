@@ -4,6 +4,7 @@ classdef tHealthyBench < BenchTest
         function everythingPasses(tc)
             r = tc.bench('healthy');
             tc.verifyEqual(r.overall, 'PASS', r.text); tc.verifyEqual(r.exitCode, 0);
+            tc.verifyFalse(contains(r.text, 'Checking radio connections'), 'The black window is for the test, not for the driver.');
             tc.verifyEqual(sort({r.radios.serial}), sort({tc.R1,tc.R2,tc.B1,tc.B2}));
             tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
             tc.verifyFalse(any(ismember({r.entries.status}, {'FAIL','WARN','SKIP'})));

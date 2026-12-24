@@ -1,12 +1,12 @@
 function findRadios(log, can, settings)
 %FINDRADIOS Put every connected USRP with its serial number and condition into log.radios.
 try
-    found = findsdru; list = usrptest.uniqueRadios(found);
+    found = usrptest.search(log); list = usrptest.uniqueRadios(found);
     % The driver stops searching as soon as the first freshly plugged B210
     % answers, so look again until no further radio turns up.
     for again = 1:4
         pause(settings.searchAgain);
-        found = [found(:); reshape(findsdru, [], 1)]; more = usrptest.uniqueRadios(found);
+        found = [found(:); reshape(usrptest.search(log), [], 1)]; more = usrptest.uniqueRadios(found);
         if numel(more) == numel(list), break; end
         list = more;
     end
