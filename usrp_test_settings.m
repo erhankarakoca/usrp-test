@@ -25,5 +25,5 @@ s.maxTransmitGain = 55;
 s.minimumRate = 10e6;
 
 % Seconds to wait for a transmitter to come on air the first time.
-s.startWait = 12;
+s.startWait = 20;
 end

@@ -9,10 +9,24 @@ classdef tConnectionFaults < BenchTest
             r = tc.bench('old_firmware');
             tc.verifyEqual(tc.status(r,'192.168.10.2','Connection'), 'FAIL');       % its serial number cannot be read
             n = tc.notes(r,'192.168.10.2','FAIL');
-            for want = {'36.0','39.0',['R' version('-release')],'Do not load another image'}, tc.verifySubstring(n, want{1}); end
+            for want = {'36.0','39.0','README.txt'}, tc.verifySubstring(n, want{1}); end
             tc.verifySubstring(fileread(r.report), 'not readable');
             tc.passes(r, {tc.R2,tc.B1,tc.B2});
             tc.verifyEqual(r.overall, 'FAIL');
+        end
+        function changedImageIsReported(tc)
+            r = tc.bench('new_image');
+            n = tc.notes(r,tc.R1,'WARN');
+            for want = {'39.2','39.3','another 2955'}, tc.verifySubstring(n, want{1}); end
+        end
+        function unchangedImageIsShownAsProof(tc)
+            r = tc.bench('typical');
+            tc.verifySubstring(tc.notes(r,tc.R1,'PASS'), 'FPGA image 39.2 is unchanged');
+            tc.verifySubstring(fileread(r.report), 'FPGA image 39.2 is unchanged');
+        end
+        function radioThatAnotherProgramUsesIsMentioned(tc)
+            r = tc.bench('used_elsewhere');                  % the real search leaves it out
+            tc.verifySubstring(strjoin({r.entries.note}), 'another program');
         end
         function radioThatNeedsASecondSearchIsStillFound(tc)
             r = tc.bench('slow_usb');

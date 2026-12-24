@@ -9,6 +9,7 @@ r.serial = char(found.SerialNum);
 r.status = char(found.Status);
 r.product = str2double(firstMatch(t, 'product:\s*(\d+)'));
 r.fpga = firstMatch(t, 'FPGA Version:\s*([\d.]+)');
+r.build = firstMatch(t, 'FPGA git hash:\s*([0-9a-fA-F]+)');
 r.usb = str2double(firstMatch(t, 'Operating over USB\s*(\d)'));
 if isnan(r.usb), r.usb = 0; end                 % 0 = not known
 r.isTwinRX = false;

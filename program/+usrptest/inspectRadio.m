@@ -2,7 +2,7 @@ function r = inspectRadio(log, can, windows, found)
 %INSPECTRADIO What a connected radio is, and whether it can be tested.
 key = found.IPAddress; if isempty(key), key = found.SerialNum; end
 try [text, bad] = probesdru(key); catch, text = ''; bad = 1; end
-if strcmp(found.Status, 'Success')              % the quick search does not check the firmware
+if bad && strcmp(found.Status, 'Success')       % the quick search does not say why a radio cannot be opened
     try d = usrptest.search(log, key, StatusOnly=false); found.Status = char(d(1).Status); catch, end
 end
 log.keep(['probesdru ' char(key)], text); answer = char(text);
@@ -26,7 +26,7 @@ elseif contains(state,'success')
     t = ''; if ~isempty(r.address), t = usrptest.adapterAdvice(windows.adapters, r.address, log.computer.MATLAB); end
     if ~isempty(t), log.add(r.serial, 'Connection', 0, 'INFO', 'network adapter setting', t); end
 elseif contains(state,'compatible')
-    log.add(r.serial, 'Connection', 0, 'FAIL', value, usrptest.imageAdvice(r.platform, answer, log.computer.MATLAB, getenv('USRP_OTHER_MATLAB')));
+    log.add(r.serial, 'Connection', 0, 'FAIL', value, usrptest.imageAdvice(r.platform, answer));
 elseif contains(state,'busy')
     log.add(r.serial, 'Connection', 0, 'FAIL', value, 'It is in use by another program or MATLAB window, or by an earlier test that is still running in the background. Close it, or wait a minute, and run the test again.');
 else

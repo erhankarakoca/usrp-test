@@ -24,6 +24,21 @@ classdef tNextRadio < BenchTest
             tc.verifyEqual(r.overall, 'PASS', 'The old result must not stay in the report.');
             tc.passes(r, {tc.B1, tc.R1});
         end
+        function radioWithAWarningIsTestedAgainAfterTheRepair(tc)
+            for scenario = {'check_repaired','bare_repaired'}
+                r = tc.bench(scenario{1}, tc.Wait);
+                tc.verifyTrue(contains(r.text, {'RESULT: PASS with','RESULT: FAIL'}), r.text);     % the first time
+                tc.verifyEqual(r.overall, 'PASS'); tc.passes(r, {tc.B1, tc.R1}); tc.verifyFalse(any(strcmp({r.entries.status}, 'WARN')), scenario{1});
+            end
+        end
+        function cableThatGoesStraightBackToTheRepairedRadio(tc)
+            r = tc.bench('quick_swap_back', tc.Wait);
+            tc.passes(r, {tc.B1, tc.R1, tc.R2}); tc.verifyEqual(r.overall, 'PASS', r.text);
+        end
+        function clockOfTheSecond2955IsCheckedToo(tc)
+            r = tc.bench('clock_second_2955', tc.Wait);
+            tc.verifySubstring(tc.notes(r,tc.R2,'WARN'), 'ppm'); tc.passes(r, {tc.B1, tc.R1});
+        end
         function b210ThatJoinsLaterProvesBothRadios(tc)
             r = tc.bench('b210_joins_later', tc.Wait);
             tc.verifySubstring(r.text, 'RESULT: INCOMPLETE');

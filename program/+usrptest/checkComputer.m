@@ -14,7 +14,7 @@ log.add('', 'Computer', 0, 'PASS', ['MATLAB ' log.computer.MATLAB]);
 if isempty(which('findsdru')) || isempty(which('comm.SDRuReceiver'))
     log.add('', 'Computer', 0, 'FAIL', 'MATLAB has no USRP add-on', ...
         [sprintf('In MATLAB open Home > Add-Ons and install "%s" for the B210 and "%s" for the 2955. Every MATLAB release needs its own.', ...
-        forB210, for2955) usrptest.otherRelease]);
+        forB210, for2955) usrptest.keepImage usrptest.otherRelease]);
     return
 end
 can.any = true;

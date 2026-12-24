@@ -7,5 +7,6 @@ if any(contains(installed, addOn))
         'of the other USRP add-on. The _log.txt file next to the report shows which one is used.'];
 else
     t = ['Install the add-on "' addOn '" (Home > Add-Ons).'];
+    if contains(addOn, 'NI USRP'), t = [t usrptest.keepImage]; end
 end
 end

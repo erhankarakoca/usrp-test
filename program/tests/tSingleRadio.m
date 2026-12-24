@@ -50,6 +50,11 @@ classdef tSingleRadio < BenchTest
             open = r.entries(strcmp({r.entries.status},'INFO') & strcmp({r.entries.value},'the antennas are not proven'));
             tc.verifyEqual({open.test}, {'Transmit'});        % only another radio can prove the transmit side
         end
+        function loneB210WithADeadAmplifierDoesNotSimplyPass(tc)
+            r = tc.bench('one_b210_weak_tx');                % only a trace leaks to its own receiver
+            tc.verifyEqual({tc.status(r,tc.B1,'Transmit',1) tc.status(r,tc.B1,'Transmit',2)}, {'PASS','WARN'});
+            tc.verifySubstring(tc.notes(r,tc.B1,'WARN'), 'second radio');
+        end
         function loneB210InABasementStillSaysWhatIsNotProven(tc)
             r = tc.bench('one_b210_basement');
             open = r.entries(strcmp({r.entries.status},'INFO') & strcmp({r.entries.value},'the antennas are not proven'));

@@ -138,24 +138,33 @@ classdef tRadios < matlab.unittest.TestCase
         end
 
         % ---- the FPGA image on a 2955 is not ours to change ----
-        function imageProblemLeadsToTheOtherReleaseNotToANewImage(tc)
+        function imageThatDoesNotFitIsExplainedWithoutFalseHope(tc)
             error39 = 'RuntimeError: Expected FPGA compatibility number 39.0, but got 38.1:\nThe FPGA image on your device is not compatible with this host code build.';
-            t = usrptest.imageAdvice('X310', error39, 'R2026b', 'R2026a');
-            for want = {'38.1','39.0','R2026b','Do not load another image','also has MATLAB R2026a','press Y'}, tc.verifySubstring(t, want{1}); end
-            t = usrptest.imageAdvice('X310', error39, 'R2026a', '');
-            tc.verifyFalse(contains(t, 'also has MATLAB'));
-            t = usrptest.imageAdvice('X310', 'no numbers in here', 'R2026b', '');
-            tc.verifySubstring(t, 'Do not load another image');
+            t = usrptest.imageAdvice('X310', error39);
+            for want = {'38.1','39.0','R2026a and R2026b','README.txt'}, tc.verifySubstring(t, want{1}); end
+            tc.verifyFalse(contains(t, 'press'), 'Both releases need the same image, so the other one cannot help.');
+            tc.verifySubstring(usrptest.imageAdvice('X310', 'no numbers in here'), 'README.txt');
+        end
+        function otherReleaseIsOfferedWithTheRightKey(tc)
+            % the start file always takes R2026a by itself, and Y always means the other one
+            tc.verifySubstring(usrptest.otherRelease('R2026b','Y'), 'press Y');
+            t = usrptest.otherRelease('R2026a','N'); tc.verifySubstring(t, 'R2026a'); tc.verifySubstring(t, 'press N');
+            tc.verifyEmpty(usrptest.otherRelease('',''));
+        end
+        function installingTheAddOnMustNotEndWithANewImage(tc)
+            for2955 = 'Wireless Testbench Support Package for NI USRP Radios'; forB210 = 'Communications Toolbox Support Package for USRP Radio';
+            tc.verifySubstring(usrptest.addOnAdvice({}, for2955), 'close that window');
+            tc.verifyFalse(contains(usrptest.addOnAdvice({}, forB210), 'close that window'), 'The B210 needs its setup for the USB driver.');
         end
         function b210WithTheWrongFirmwareIsOnlyPluggedInAgain(tc)
-            t = usrptest.imageAdvice('B210', '', 'R2026b', '');
+            t = usrptest.imageAdvice('B210', '');
             tc.verifySubstring(t, 'Unplug it'); tc.verifyFalse(contains(t, 'image'));
         end
         function noAdviceEverAsksForANewImage(tc)
             % a cable or address fault must not end with a new image on a radio that worked
             near = usrptest.parseAdapters('192.168.10.1|1498|1 Gbps|Ethernet 2'); far = usrptest.parseAdapters('10.0.0.7|1500|866.7 Mbps|Wi-Fi');
             for t = {usrptest.missing2955Advice(near), usrptest.missing2955Advice(far), usrptest.missing2955Advice(near([])), ...
-                    usrptest.imageAdvice('X310','','R2026a',''), usrptest.imageAdvice('X310','','R2026b','R2026a')}
+                    usrptest.imageAdvice('X310',''), usrptest.addOnAdvice({}, 'Wireless Testbench Support Package for NI USRP Radios')}
                 tc.verifyFalse(contains(t{1}, {'radioSetup','Radio Setup','sdruload','load the image'}), t{1});
             end
         end
@@ -188,6 +197,9 @@ classdef tRadios < matlab.unittest.TestCase
         function b210SeenByWindowsButNotByMatlabMeansDriver(tc)
             usb = sprintf('USB\\VID_2500&PID_0020\\30AD2D5|Error|WestBridge\r\n');
             tc.verifySubstring(usrptest.missingB210Advice(usb), 'driver');
+            tc.verifyFalse(contains(usrptest.missingB210Advice(usb), 'another program'));
+            fine = strrep(usb, '|Error|', '|OK|');               % the driver works, so somebody else is using the radio
+            tc.verifySubstring(usrptest.missingB210Advice(fine), 'another program');
             tc.verifySubstring(usrptest.missingB210Advice(''), 'USB');
             tc.verifyFalse(contains(usrptest.missingB210Advice(''), 'driver'));
         end

@@ -18,6 +18,7 @@ classdef Results < handle
         headline = 'Starting', detail = '', step = 0
         testing = {}                           % serial numbers of the radios being tested right now
         report = ''                            % file name of the newest report
+        halt = ''                              % why no further radio may be connected
         live = []                              % the live window, or empty
         details = {}                           % raw driver texts and full errors, for the log file
     end

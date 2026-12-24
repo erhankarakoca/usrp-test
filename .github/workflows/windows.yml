@@ -28,7 +28,7 @@ jobs:
 
   tests:
     name: Tests ${{ matrix.part }}/4, ${{ matrix.release }}
-    if: github.ref == 'refs/heads/main'      # the quick checks run on every branch
+    if: github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, 'all tests')
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:

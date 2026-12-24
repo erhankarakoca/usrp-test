@@ -6,7 +6,8 @@ writes like the radio's firmware (UHD source: x300_fw_common.h, x300_main.c,
 x300_mb_eeprom.cpp). It has no radio part, so nothing can be received with it.
 
 usage: standin2955.py ADDRESS VERSIONFILE LOGFILE
-VERSIONFILE holds the image version, for example 39.2. It may change at any time.
+VERSIONFILE holds the image version, for example 39.2, and maybe the word busy: then
+another program seems to be using the radio. It may change at any time.
 """
 import select, socket, struct, sys, time
 
@@ -55,18 +56,21 @@ def main(address, version_file, log_file):
             elif sockets[s] == COMMANDS and len(packet) >= 16:
                 if memory.get(STATUS) and time.time() - claimed > 2:
                     memory[STATUS] = memory[TIME] = memory[SOURCE] = 0
+                version, *state = open(version_file).read().split()
+                if state:
+                    memory[STATUS], memory[SOURCE], claimed = 1, 0x0BADCAFE, time.time()
                 flags, number, place, value = struct.unpack('>IIII', packet[:16])
                 if flags & PEEK:
                     value = memory.get(place, 0)
                     if place == REGISTERS + 4 * 6:      # the version of the FPGA image
-                        major, minor = open(version_file).read().strip().split('.')
+                        major, minor = version.split('.')
                         value = int(major) << 16 | int(minor)
                         if (sender, value) not in asked:
                             asked.add((sender, value)); print('image version asked, answered %s.%s' % (major, minor), file=log)
                     elif place == REGISTERS + 4 * 10:   # the build of the image: UHD 4.6 or 4.9
-                        value = {'39.2': 0x06A990D9, '39.3': 0x0CCF87EB}.get(open(version_file).read().strip(), 0x01234567)
+                        value = {'39.2': 0x06A990D9, '39.3': 0x0CCF87EB}.get(version, 0x01234567)
                         print('image build asked', file=log)
-                if flags & POKE:
+                if flags & POKE and not state:
                     if place == TIME:
                         if value and value != memory.get(TIME):
                             memory[STATUS] = 1; claimed = time.time()

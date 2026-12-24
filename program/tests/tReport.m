@@ -60,6 +60,14 @@ classdef tReport < matlab.unittest.TestCase
             text = tc.visible(tc.write(tc.sample('real')));
             tc.verifySubstring(text, 'B210 30AD2D5 sends on ch 1');
         end
+        function spreadsheetThatIsOpenElsewhereDoesNotStopTheReport(tc)
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; log = usrptest.Results('real');
+            first = usrptest.writeReport(log, out); fileattrib(first.csv, '-w'); tc.addTeardown(@() fileattrib(first.csv, '+w'));
+            evalc('log.add(''30AD2D5'',''Receive'',1,''PASS'',''measured later'')');
+            second = usrptest.writeReport(log, out);
+            tc.verifySubstring(fileread(second.html), 'measured later'); tc.verifySubstring(fileread(second.log), 'measured later');
+            tc.verifyNotEqual(second.csv, first.csv); tc.verifySubstring(fileread(second.csv), 'measured later');
+        end
         function messagesFromTheDriverCannotBreakThePage(tc)
             html = tc.write(tc.sample('real'));
             tc.verifyFalse(contains(html, '<b>a & b</b>'));

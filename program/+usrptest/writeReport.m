@@ -1,7 +1,8 @@
 function files = writeReport(log, folder)
 %WRITEREPORT One self-contained web page and one spreadsheet with all results.
 %   files.html, files.csv and files.log say where they are. If the folder
-%   cannot be written to, they go to the temporary folder instead.
+%   cannot be written to, they go to the temporary folder instead. A spreadsheet
+%   that is open in Excel is locked; the new one then gets another name.
 virtual = strcmp(log.mode, 'virtual');
 name = ['USRP_report_' char(log.started, 'yyyy-MM-dd_HHmmss')];
 if virtual, name = ['VIRTUAL_' name]; end
@@ -9,7 +10,6 @@ folder = usrptest.resultsFolder(folder);
 files.html = fullfile(folder, [name '.html']);
 files.csv = fullfile(folder, [name '.csv']);
 files.log = fullfile(folder, [name '_log.txt']);
-writeSpreadsheet(log, files.csv);
 writeLog(log, files.log);
 
 here = fileparts(fileparts(mfilename('fullpath')));
@@ -31,6 +31,10 @@ h{end+1} = notes(log);
 h{end+1} = ['</main><script>' fileread(fullfile(here,'report.js')) '</script></body></html>'];
 fid = fopen(files.html, 'w', 'n', 'UTF-8');
 fwrite(fid, strjoin(h, newline), 'char'); fclose(fid);
+for n = 2:9
+    try writeSpreadsheet(log, files.csv); return; catch, files.csv = fullfile(folder, sprintf('%s_%d.csv', name, n)); end
+end
+files.csv = '';
 end
 
 % ---------------------------------------------------------------- sections

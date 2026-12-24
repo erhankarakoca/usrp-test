@@ -64,6 +64,12 @@ classdef tRadioFaults < BenchTest
             tc.verifySubstring(strjoin({r.entries.note},' '), 'nplug');
             tc.verifyFalse(any(strcmp({r.radios.verdict}, 'PASS')), 'Nothing was finished, so nothing may pass.');
         end
+        function transmitterThatDoesNotStopLaterIsNoticedToo(tc)
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; %#ok<NASGU>
+            [~, r] = evalc('run_usrp_test("virtual", Scenario="stuck_later", Folder=out, Show=false)');
+            tc.verifyEqual(r.overall, 'FAIL');
+            tc.verifySubstring(strjoin({r.entries.note},' '), 'nplug');
+        end
         function radioThatDeliversNothing(tc)
             r = tc.bench('silent');
             tc.verifyEqual(tc.status(r,tc.B2,'Receive'), 'FAIL');
@@ -84,6 +90,30 @@ classdef tRadioFaults < BenchTest
             tc.verifyEqual(tc.status(r,tc.B2,'Transmit'), 'WARN');
             tc.verifySubstring(tc.notes(r,tc.B2,'WARN'), 'ppm');
             tc.passes(r, {tc.R1,tc.R2,tc.B1});
+        end
+        function clockOfA2955IsNotJudgedByItself(tc)
+            r = tc.bench('clock_2955');                      % two radios: only their difference is known
+            for s = {tc.B1, tc.R1}
+                tc.verifySubstring(tc.notes(r,s{1},'WARN'), '34 ppm');
+                tc.verifySubstring(tc.notes(r,s{1},'WARN'), 'third radio');
+            end
+            tc.verifySubstring(tc.notes(r,tc.R1,'WARN'), tc.B1);
+        end
+        function clockOfA2955IsReportedOnTheRightRadio(tc)
+            r = tc.bench('clock_2955_two_b210');
+            tc.verifySubstring(tc.notes(r,tc.R1,'WARN'), 'ppm'); tc.passes(r, {tc.B1,tc.B2});
+        end
+        function twoB210sWithDifferentClocksShowTheFullDifference(tc)
+            r = tc.bench('clock_two_b210');
+            for s = {tc.B1, tc.B2}, tc.verifySubstring(tc.notes(r,s{1},'WARN'), '34 ppm'); end
+        end
+        function oneFailedStartIsForgivenButLogged(tc)
+            r = tc.bench('start_fails_once'); tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
+            tc.verifySubstring(strjoin(r.results.details), 'sendData_c');
+        end
+        function receiverIsNotOpenedWhileTheTransmitterIsBeingSetUp(tc)
+            r = tc.bench('slow_setup'); tc.passes(r, {tc.B1});
+            tc.verifyFalse(contains(strjoin(r.results.details), 'being set up'));
         end
         function transmitGainThatNeedsAReleaseIsNoFault(tc)
             r = tc.bench('lazy_gain');                       % a driver habit, not a broken radio

@@ -11,7 +11,7 @@ class Stub { static int Main(string[] a) {
   using (var w = new StreamWriter(Environment.GetEnvironmentVariable("STUB_LOG"), false, new System.Text.UTF8Encoding(false))) {
     w.WriteLine("exe=" + System.Reflection.Assembly.GetExecutingAssembly().Location);
     w.WriteLine("args=" + string.Join("|", a));
-    foreach (var n in new[] {"USRP_MODE","USRP_PROGRAM","USRP_OTHER_MATLAB"}) w.WriteLine(n + "=" + Environment.GetEnvironmentVariable(n));
+    foreach (var n in new[] {"USRP_MODE","USRP_PROGRAM","USRP_OTHER_MATLAB","USRP_OTHER_KEY"}) w.WriteLine(n + "=" + Environment.GetEnvironmentVariable(n));
     w.WriteLine("script=" + File.Exists(Path.Combine(Environment.GetEnvironmentVariable("USRP_PROGRAM"), "run_usrp_test.m"))); }
   return int.Parse(Environment.GetEnvironmentVariable("STUB_EXIT") ?? "0"); } }
 '@
@@ -43,8 +43,8 @@ foreach ($one in 'R2026a','R2026b') {
 $r = Launch "$t\RUN_VIRTUAL_TEST.bat"; Check 'the simulated test starts in simulated mode' ($r.USRP_MODE -eq 'virtual' -and $r.exit -eq 0) $r
 foreach ($code in 1,2) { $r = Launch $bat '' $code; Check "exit code $code comes through" ($r.exit -eq $code) $r }
 Clean; Install "$usual\R2026a"; Install "$usual\R2026b"
-$r = Launch $bat;        Check 'both, nobody answers: R2026a'  ($r.exe -like '*\R2026a\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026b' -and $r.exit -eq 0) $r
-$r = Launch $bat "Y`r`n"; Check 'both, Y pressed: R2026b'       ($r.exe -like '*\R2026b\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026a' -and $r.exit -eq 0) $r
+$r = Launch $bat;        Check 'both, nobody answers: R2026a'  ($r.exe -like '*\R2026a\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026b' -and $r.USRP_OTHER_KEY -eq 'Y' -and $r.exit -eq 0) $r
+$r = Launch $bat "Y`r`n"; Check 'both, Y pressed: R2026b'       ($r.exe -like '*\R2026b\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026a' -and $r.USRP_OTHER_KEY -eq 'N' -and $r.exit -eq 0) $r
 $r = Launch $bat "N`r`n"; Check 'both, N pressed: R2026a'       ($r.exe -like '*\R2026a\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026b') $r
 Clean; Install "$usual\R2026b"; $far = "$work\elsewhere\Math & Works (x86) 100%\R2026a"; Install $far; Register '26.1' $far
 $r = Launch $bat; Check 'R2026a in an unusual folder still comes before R2026b' ($r.exe -eq "$far\bin\matlab.exe" -and $r.USRP_OTHER_MATLAB -eq 'R2026b') $r

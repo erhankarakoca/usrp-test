@@ -16,6 +16,7 @@ set "MATLAB_EXE="
 set "MATLAB_NAME="
 set "OTHER_EXE="
 set "USRP_OTHER_MATLAB="
+set "USRP_OTHER_KEY=Y"
 set "PROGRAMS=%ProgramFiles%"
 if defined ProgramW6432 set "PROGRAMS=%ProgramW6432%"
 call :look R2026a 26.1
@@ -35,6 +36,7 @@ set "MATLAB_EXE=%OTHER_EXE%"
 set "OTHER_EXE=%MATLAB_NAME%"
 set "MATLAB_NAME=%USRP_OTHER_MATLAB%"
 set "USRP_OTHER_MATLAB=%OTHER_EXE%"
+set "USRP_OTHER_KEY=N"
 
 :start
 echo.
@@ -42,7 +44,9 @@ echo Starting "%MATLAB_EXE%"
 echo This takes a moment. Then a window opens and shows every radio with its
 echo serial number and what the test is doing.
 echo.
-echo Keep this black window open. Closing it ends the test; the report is kept.
+echo Keep this black window open until you are done. Closing it ends the test.
+echo Do not click into it. If everything stands still, press Esc here.
+echo Make sure that the computer does not go to sleep during the test.
 "%MATLAB_EXE%" -batch "cd(getenv('USRP_PROGRAM')); exit(run_usrp_test(getenv('USRP_MODE')).exitCode)"
 set "CODE=%ERRORLEVEL%"
 goto done

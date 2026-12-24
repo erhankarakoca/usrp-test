@@ -5,8 +5,8 @@ function [fresh, here] = waitForRadio(log, settings)
 %   newer test has started.
 fresh = []; here = []; clock = tic; told = tic;
 known = {}; if ~isempty(log.radios), known = {log.radios.serial}; end
-missed = zeros(1, numel(known));                        % searches in a row without an answer
-away = false(1, numel(known));
+away = false(1, numel(known)); if ~isempty(known), away = ~[log.radios.connected]; end      % unplugged already
+missed = 2*away;                                        % searches in a row without an answer
 while toc(clock) < settings.waitForNext*60
     pause(settings.lookEvery);
     if isfield(settings,'isCurrent') && ~settings.isCurrent(), return; end
@@ -21,7 +21,7 @@ while toc(clock) < settings.waitForNext*60
         for k = 1:numel(known), log.radios(k).connected = there(k); end
         log.changed();
     end
-    again = known(away & cellfun(@(s) ~any(strcmp(log.verdict(s), {'PASS','WARN'})), known));
+    again = known(away & cellfun(@(s) ~strcmp(log.verdict(s), 'PASS'), known));
     is = ~ismember(names, known) | ismember(names, again);
     if any(is), fresh = here(is); return; end
 end

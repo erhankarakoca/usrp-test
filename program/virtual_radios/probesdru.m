@@ -16,7 +16,7 @@ if strcmp(r.Platform,'B210')
 else
     card = sprintf('|   |     RX Dboard: %%s\n|   |   |       ID: TwinRX Rev C (0x0095)\n|   |   |   |       Name: TwinRX RX0\n|   |   |   |       Antennas: RX1, RX2\n');
     info = [head sprintf(['[INFO] [X300] X300 initialization sequence...\n|       Device: X-Series Device\n|   |       Mboard: X310\n|   |   revision: 11\n' ...
-        '|   |   product: 30960\n|   |   ip-addr0: %s\n|   |   serial: %s\n|   |   FW Version: 6.1\n|   |   FPGA Version: 39.2\n' ...
-        '|   |   Time sources:  internal, external, gpsdo\n'], r.Address, r.Serial) sprintf(card,'0/Radio#0') sprintf(card,'0/Radio#1')];
+        '|   |   product: 30960\n|   |   ip-addr0: %s\n|   |   serial: %s\n|   |   FW Version: 6.1\n|   |   FPGA Version: %s\n|   |   FPGA git hash: %s\n' ...
+        '|   |   Time sources:  internal, external, gpsdo\n'], r.Address, r.Serial, r.Image, r.Build) sprintf(card,'0/Radio#0') sprintf(card,'0/Radio#1')];
 end
 end

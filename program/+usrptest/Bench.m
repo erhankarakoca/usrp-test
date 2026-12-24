@@ -261,7 +261,7 @@ classdef Bench < handle
             end
             strong = b.links([b.links.tx] == t & [b.links.txCh] == c & [b.links.prominence] >= 25);
             if ~isempty(strong) && all([strong.drop] < 3)             % still there, just as strong, for everybody
-                error('usrptest:stuck', '%s keeps transmitting after it was told to stop. Unplug it, then run the test again.', b.radios(t).serial);
+                b.stillOnAir(t);
             end
         end
 
@@ -368,19 +368,21 @@ classdef Bench < handle
             A = zeros(numel(L), numel(b.radios));
             for i = 1:numel(L), A(i,L(i).tx) = 1; A(i,L(i).rx) = -1; end
             p = (pinv(A)*[L.offset].').'/b.f0*1e6;
-            seen = any(A ~= 0, 1);
-            reference = seen & [b.radios.isTwinRX];                 % the 2955 has the better clock
-            if ~any(reference), reference = seen; end
-            p = p - median(p(reference)); p(~seen) = 0;
-            b.ppm = p;
+            seen = any(A ~= 0, 1); p = p - median(p(seen)); p(~seen) = 0;
+            b.ppm = p; off = abs(p); pair = nnz(seen) == 2;         % of two radios only the difference is known
+            if pair, off(seen) = max(p(seen)) - min(p(seen)); end
             for k = find(seen & b.focus)
                 test = 'Transmit'; if b.radios(k).txChannels == 0, test = 'Receive'; end
-                if abs(p(k)) <= 10
-                    b.log.add(b.radios(k).serial, test, 0, 'PASS', sprintf('frequency within %.1f ppm of the other radios', max(abs(p(k)), 0.1)));
-                else
-                    b.log.add(b.radios(k).serial, test, 0, 'WARN', sprintf('frequency is %.0f ppm off', abs(p(k))), ...
-                        sprintf('Its clock is about %.0f kHz off at %.0f MHz. A healthy radio stays within a few ppm. Check for an external or GPS clock setting.', abs(p(k))*b.f0/1e9, b.f0/1e6));
+                if off(k) <= 10
+                    b.log.add(b.radios(k).serial, test, 0, 'PASS', sprintf('frequency within %.1f ppm of the other radio%s', max(off(k), 0.1), repmat('s', 1, ~pair)));
+                    continue
                 end
+                who = 'Its clock is off'; more = '';
+                if pair
+                    who = ['Its clock or the one of ' b.log.label(find(seen & (1:numel(p)) ~= k), b.radios) ' is off']; more = ' A third radio would show which one it is.';
+                end
+                b.log.add(b.radios(k).serial, test, 0, 'WARN', sprintf('frequency is %.0f ppm off', off(k)), ...
+                    sprintf('%s, by about %.0f kHz at %.0f MHz. A healthy radio stays within a few ppm. Check for an external or GPS clock setting.%s', who, off(k)*b.f0/1e9, b.f0/1e6, more));
             end
         end
 
@@ -400,9 +402,12 @@ classdef Bench < handle
                     if ~isempty(far)
                         [~, i] = max([far.snr]);
                         value = sprintf('heard by %d of %d other radios, up to %s', numel(unique([far.rx])), numel(listeners), overNoise(far(i).snr));
-                        b.judgeLevel(name, 'Transmit', c, value, b.behindTx(t, c), b.isFaint(far(i)), [port ' If it is fine, this transmitter is faulty.']);
+                        b.judgeLevel(name, 'Transmit', c, value, b.behindTx(t, c, false), b.isFaint(far(i)), [port ' If it is fine, this transmitter is faulty.']);
                     elseif ~isempty(H) && isempty(listeners)
-                        b.log.add(name, 'Transmit', c, 'PASS', sprintf('heard by its own receiver, %s', overNoise(max([H.snr])))); alone = true;
+                        % leaking across the board is not the same for both channels, so a gap is a warning, not a verdict
+                        behind = b.behindTx(t, c, true); if behind > b.Broken, behind = b.Broken; end
+                        b.judgeLevel(name, 'Transmit', c, sprintf('heard by its own receiver, %s', overNoise(max([H.snr]))), behind, false, ...
+                            [port ' If it is fine, this transmitter may be faulty. Test it with a second radio.']); alone = true;
                     elseif ~isempty(H)
                         b.log.add(name, 'Transmit', c, 'FAIL', 'only its own receiver hears it', port);
                     else
@@ -418,10 +423,10 @@ classdef Bench < handle
             end
         end
 
-        function d = behindTx(b, t, c)
+        function d = behindTx(b, t, c, own)
             % how much weaker this channel arrives than the best channel of the same radio, at the same inputs
             d = [];
-            for l = b.links([b.links.tx] == t & [b.links.txCh] == c & [b.links.rx] ~= t & [b.links.heard])
+            for l = b.links([b.links.tx] == t & [b.links.txCh] == c & ([b.links.rx] ~= t | own) & [b.links.heard])
                 S = b.links([b.links.tx] == t & [b.links.rx] == l.rx & [b.links.rxCh] == l.rxCh & [b.links.heard]);
                 d(end+1) = max(pathGain(S)) - pathGain(l); %#ok<AGROW>
             end
@@ -624,36 +629,67 @@ classdef Bench < handle
         function [ok, m, why] = tryRate(b, k, rate, channels)
             % Bursts of a tenth of a second at this rate: complete, and carrying the whole test signal?
             % Three tries, because a busy computer loses a burst now and then.
-            name = b.radios(k).serial; ok = false; m = []; why = ''; needed = rate <= b.settings.minimumRate;
+            % A B210 must not be set up for sending and receiving at the same moment: the
+            % receiver connects first, or in the second try the transmitter does.
+            name = b.radios(k).serial; ok = false; m = []; why = ''; needed = rate <= b.settings.minimumRate; burst = burstOf(rate);
             for attempt = 1:3
-                [t, c] = b.pickSender(k); tx = []; tones = [];
-                if t > 0
-                    try
-                        [tx, tones] = b.sendWideband(k, t, c, rate, numel(channels));
-                    catch e
-                        b.log.keep(sprintf('%s: sending at %g MS/s', b.radios(t).serial, rate/1e6), e);
-                        if needed                                   % its own fault; another B210 may take over
-                            b.badSender(t) = true;
-                            b.blame(t, 'Transmit', sprintf('could not send the wideband signal at %g MS/s', rate/1e6), e);
-                            [t, c] = b.pickSender(k);
-                            if t > 0, try [tx, tones] = b.sendWideband(k, t, c, rate, numel(channels)); catch e, tx = []; b.log.keep('second sender', e); end, end
-                        end
-                    end
-                end
-                r = [];
+                tx = []; tones = []; r = []; t = b.pickSender(k); lost = false;
+                if t > 0 && attempt == 2, [tx, tones, t] = b.startSender(k, rate, numel(channels), needed); end
                 try
-                    f = b.settings.wideFrequency; if isempty(tones), f = b.Quiet(1); end
-                    r = usrptest.Receiver(b.radios(k), rate, channels, f, burstOf(rate));
-                    [ok, m, x, i] = b.receiveBand(r, rate, tones);
-                    if ok && m(i).received, b.keepSpectrum(k, rate, x(:,i), m(i), r.frequency); end
+                    f = b.settings.wideFrequency; if t == 0, f = b.Quiet(1); end
+                    r = usrptest.Receiver(b.radios(k), rate, channels, f, burst);
+                    if attempt ~= 2
+                        [~, lost] = readBurst(r, burst.Frames, 1);
+                        if t > 0 && ~lost, [tx, tones, t] = b.startSender(k, rate, numel(channels), needed); end
+                    end
+                    if isempty(tones) && f ~= b.Quiet(1), r.tune(b.Quiet(1)); end
+                    if ~lost
+                        [ok, m, x, i] = b.receiveBand(r, rate, tones);
+                        if ok && m(i).received, b.keepSpectrum(k, rate, x(:,i), m(i), r.frequency); end
+                    end
                 catch e                                             % an overflow inside a burst arrives as an error
                     ok = false; b.log.keep(sprintf('%s: receiving at %g MS/s', name, rate/1e6), e);
                     why = [' MATLAB said: ' usrptest.oneLine(e.message)];
                 end
-                if ~isempty(r), r.close(); end
                 b.closeTransmitter(tx, t);
+                if ok && ~isempty(tones) && m(i).received, b.mustBeSilent(r, rate, tones, t, i); end
+                if ~isempty(r), r.close(); end
                 if ok || ~needed && attempt == 2, return; end
             end
+        end
+
+        function [tx, tones, t] = startSender(b, k, rate, receiving, needed)
+            % a B210 that cannot send is charged for it itself, and another one may take over
+            tx = []; tones = []; [t, c] = b.pickSender(k);
+            while t > 0
+                try
+                    [tx, tones] = b.sendWideband(k, t, c, rate, receiving); return
+                catch e
+                    b.log.keep(sprintf('%s: sending at %g MS/s', b.radios(t).serial, rate/1e6), e);
+                    if ~needed, return; end                         % only the speed it must reach counts
+                    b.badSender(t) = true;
+                    b.blame(t, 'Transmit', sprintf('could not send the wideband signal at %g MS/s', rate/1e6), e);
+                    [t, c] = b.pickSender(k);
+                end
+            end
+        end
+
+        function mustBeSilent(b, r, rate, tones, t, input)
+            % the sender was told to stop: its signal has to go away
+            burst = burstOf(rate); clock = tic;
+            try
+                while toc(clock) <= b.settings.startWait
+                    x = readBurst(r, burst.Frames, max(ceil(0.016*rate/burst.Samples), 1));
+                    if ~combResult(x(round(0.002*rate)+1:end,input), rate, tones).received, return; end
+                end
+            catch e
+                b.log.keep([r.radio.serial ': listening after the transmitter was switched off'], e); return
+            end
+            r.close(); b.stillOnAir(t);
+        end
+
+        function stillOnAir(b, t)
+            error('usrptest:stuck', '%s keeps transmitting after it was told to stop. Unplug it, then run the test again.', b.radios(t).serial);
         end
 
         function [tx, tones] = sendWideband(b, k, t, c, rate, receiving)
@@ -662,7 +698,8 @@ classdef Bench < handle
             if t == k && receiving == 2, channels = [1 2]; end      % a B210 cannot run two receive and one transmit channel
             [w, tones] = usrptest.makeComb(sendRate, 0.8*sendRate, usrptest.Transmitter.Amplitude);
             tones = tones + (b.ppm(t) - b.ppm(k))*1e-6*f;           % known clock difference
-            tx = usrptest.Transmitter(b.radios(t), sendRate, f, channels, b.settings);
+            s = b.settings; if t ~= k, s.setupTime = 0; end         % nobody uses the receiver of that B210 now
+            tx = usrptest.Transmitter(b.radios(t), sendRate, f, channels, s);
             tx.start(c, w, b.settings.maxTransmitGain);
         end
 

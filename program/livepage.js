@@ -17,12 +17,17 @@
     Array.prototype.forEach.call($('steps').children,function(li,i){li.className=i+1<d.step?'past':i+1===d.step?'now-step':''});
     $('radios').replaceChildren.apply($('radios'),list(d.radios).map(unit));
     $('log').hidden=!list(d.latest).length;$('latest').replaceChildren.apply($('latest'),list(d.latest).slice().reverse().map(function(x){return el('li','',x)}));
-    document.title=(d.phase==='wait'?'Ready for the next radio':d.headline)+' \u2013 USRP test'}
+    $('hints').hidden=!list(d.hints).length;$('hintlist').replaceChildren.apply($('hintlist'),list(d.hints).map(function(x){return el('li','',x)}));
+    document.title=d.headline+' \u2013 USRP test'}
   window.update=function(d){state=d;var key=JSON.stringify(Object.assign({},d,{time:0}));if(key!==shown){shown=key;draw(d)}};
   function silent(){ // the program writes at least every few seconds while it runs
     if(!state||state.phase==='done'||state.phase==='stopped')return;
     var age=Date.now()/1000-state.time;
-    if(age>(state.phase==='wait'?45:300)){shown='';$('now').className='card now stopped';$('headline').textContent='The test is not running any more';
-      $('detail').textContent='The black window was closed. Everything tested so far is in the report. To go on, start RUN_USRP_TEST.bat again.'}}
+    if(age>(state.phase==='wait'?45:600)){shown='';$('now').className='card now stopped';$('headline').textContent='No news from the test';
+      $('detail').textContent='Maybe the black window was closed. Then start RUN_USRP_TEST.bat again. Or it stands still because somebody clicked into it. Then press Esc there. '+
+        (state.report?'The report holds every finished round.':'There is no report yet.')}}
+  function stayAwake(){ // a PC that goes to sleep would interrupt the test
+    if(navigator.wakeLock&&document.visibilityState==='visible')navigator.wakeLock.request('screen').catch(function(){})}
+  document.addEventListener('visibilitychange',stayAwake);stayAwake();
   (function poll(){var s=document.createElement('script');s.src='live.js?'+Date.now();s.onload=s.onerror=function(){s.remove();silent();setTimeout(poll,700)};document.head.append(s)})();
 })();

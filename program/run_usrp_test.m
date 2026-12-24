@@ -22,6 +22,8 @@ settings = options.Settings; if isempty(settings), settings = usrp_test_settings
 settings.settle = 0.3;                              % seconds a transmitter needs after a change
 settings.searchAgain = 5;                           % seconds until freshly plugged radios are ready
 settings.lookEvery = 3;                             % seconds between two looks for a new radio
+settings.setupTime = 0;                             % seconds a B210 is left alone while its transmitter is set up
+if mode == "real" && isMATLABReleaseOlderThan('R2026b'), settings.setupTime = 10; end      % R2026a does that in the background
 if mode == "virtual"
     addpath(virtualFolder);
     VirtualBench.current(VirtualBench(char(options.Scenario)));
@@ -64,15 +66,19 @@ try
 catch e
     danger = stoppedEarly(log, e);
 end
-waiting = can.any && ~danger && settings.waitForNext > 0;
+waiting = can.any && ~danger && isempty(log.halt) && settings.waitForNext > 0;
 file = finishRound(log, settings, folder, clock, ~waiting);
 if isequal(options.Show, true) && isempty(log.live) && ~isempty(file)      % no live window: show the report instead
     try usrptest.LiveView.openFile(file); catch, end
 end
 
 while waiting && ~allExpectedDone(log, settings)
-    log.state('wait', 'Ready for the next radio', ['Plug in another B210, or move the network cable to the next USRP-2955. ' ...
-        'Its test starts by itself. When you are done, close the black window.']);
+    if isempty(log.radios)
+        log.state('wait', 'No radio found yet', 'The test starts by itself as soon as a radio answers. What to check is below.');
+    else
+        log.state('wait', 'Ready for the next radio', ['Plug in another B210, or move the network cable to the next USRP-2955. ' ...
+            'Its test starts by itself. When you are done, close the black window.']);
+    end
     fprintf('\n%s\n  %s\n', log.headline, log.detail);
     [fresh, here] = usrptest.waitForRadio(log, settings);
     if ~settings.isCurrent(), log.live = []; break; end     % the window belongs to the newer test now
@@ -80,15 +86,17 @@ while waiting && ~allExpectedDone(log, settings)
     try
         log.state('search', 'A radio was connected', '');
         log.heading('A radio was connected', 1);
-        testRound(log, settings, usrptest.takeIn(log, can, fresh, here));
+        testRound(log, settings, usrptest.takeIn(log, can, fresh, here, settings));
     catch e
         danger = stoppedEarly(log, e);
     end
     file = finishRound(log, settings, folder, clock, false);
-    if danger, break; end
+    if danger || ~isempty(log.halt), break; end
 end
 if waiting, file = finishRound(log, settings, folder, clock, true, true); end
-if ~danger
+if ~isempty(log.halt)
+    log.state('stopped', 'Do not connect another 2955', log.halt);
+elseif ~danger
     [~, head] = log.summary();
     log.state('done', ['Finished. ' head], 'You can close both windows. The report stays in the "results" folder.');
 end
@@ -114,6 +122,8 @@ for k = find(focus)                                 % is it still the same radio
     if ~isempty(other) && ~strcmp(other, q.serial)
         log.add(q.serial, 'Connection', 0, 'FAIL', sprintf('another radio (%s) answers at the same address', other), ...
             'These results may be mixed up. Connect only one 2955 at a time, then test again.');
+    elseif usrptest.checkImage(log, q)
+        log.halt = 'The FPGA image of this 2955 was changed while MATLAB used it. The card below says more.';
     end
 end
 log.testing = {};
@@ -130,7 +140,7 @@ function file = finishRound(log, settings, folder, clock, final, ~)
 % verdicts, the number of radios, and the report with everything so far
 countRadios(log, settings, final);
 for k = 1:numel(log.radios), log.radios(k).verdict = log.verdict(log.radios(k).serial); end
-log.seconds = toc(clock); file = '';
+log.seconds = toc(clock); file = ''; log.forgetTest('Report file');
 if nargin < 6
     n = log.count('WARN'); warned = ''; if n > 0, warned = sprintf(' with %d warning%s', n, repmat('s', 1, n > 1)); end
     fprintf('\nRESULT: %s%s   (%d checks passed, %d failed, %d not tested)\n', log.overall, warned, ...
@@ -142,6 +152,7 @@ try
     if nargin < 6, fprintf('Report:  %s\n', file); end
 catch e
     fprintf('The report could not be written: %s\n', usrptest.oneLine(e.message));
+    log.add('', 'Report file', 0, 'INFO', 'The report could not be saved', usrptest.oneLine(e.message));
 end
 log.changed();
 end

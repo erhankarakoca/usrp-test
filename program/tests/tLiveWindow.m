@@ -29,6 +29,23 @@ classdef tLiveWindow < BenchTest
             tc.verifyEqual(live.shown{end}.phase, 'done');
             tc.verifyTrue(endsWith(r.report, live.shown{end}.report));
         end
+        function missing2955IsExplainedInTheWindowToo(tc)
+            [~, live] = tc.watch('one_b210', 0.02);
+            d = live.first('wait');
+            tc.verifySubstring(strjoin(d.hints), 'No USRP-2955 was found');
+            tc.verifySubstring(strjoin(d.hints), 'network cable');
+        end
+        function nothingFoundIsNotCalledReady(tc)
+            [~, live] = tc.watch('no_radios', 0.02);
+            d = live.first('wait');
+            tc.verifySubstring(d.headline, 'No radio');
+            tc.verifySubstring(strjoin(d.hints), 'USB');
+        end
+        function hintsGoWhenTheRadioIsThere(tc)
+            [~, live] = tc.watch('b210_joins_later', 0.03);
+            tc.verifySubstring(strjoin(live.first('wait').hints), 'No B210 was found');
+            tc.verifyFalse(contains(strjoin([{''} live.shown{end}.hints]), 'was found'));
+        end
         function unpluggedRadioIsShownAsNotConnected(tc)
             [~, live] = tc.watch('repaired', 0.03);
             here = cellfun(@(d) numel(d.radios) == 2 && strcmp(d.phase,'wait') && ~d.radios(2).here, live.shown);

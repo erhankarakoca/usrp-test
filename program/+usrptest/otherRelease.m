@@ -1,6 +1,9 @@
-function t = otherRelease(name)
+function t = otherRelease(name, key)
 %OTHERRELEASE How to run the test with the second MATLAB on this computer.
-%   RUN_USRP_TEST.bat puts its name into the environment. '' if there is none.
-if nargin < 1, name = getenv('USRP_OTHER_MATLAB'); end
-t = ''; if ~isempty(name), t = [' This computer also has MATLAB ' name ': start the test again and press Y to use it.']; end
+%   RUN_USRP_TEST.bat puts its name and the key for it into the environment.
+%   '' if there is no second one.
+if nargin < 2, name = getenv('USRP_OTHER_MATLAB'); key = getenv('USRP_OTHER_KEY'); end
+if isempty(name), t = ''; return; end
+how = ['press ' key]; if key == 'N', how = 'press N, or just wait,'; end
+t = [' This computer also has MATLAB ' name ': start the test again and ' how ' to use it.'];
 end

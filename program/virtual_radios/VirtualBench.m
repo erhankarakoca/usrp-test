@@ -17,15 +17,17 @@ classdef VirtualBench < handle
         HighestGain = 0             % the strongest settings anybody transmitted with
         HighestAmplitude = 0
         StuckOn = false             % transmitters ignore every request to stop
+        StuckWide = false           % ... only while they send a wide signal
         LazyGain = false            % a new transmit gain only counts after release
         StartDelay = 0.15           % seconds until a new transmission is really on air
         StopDelay = 0               % seconds until it is really gone
         StatusIsEarly = false       % isTransmitting says yes before anything is on air
+        SetupClash = false          % nobody may open the receiver of a radio while its transmitter is being set up
         ReleaseBreaksRx = false     % releasing the transmitter upsets the receiver of the same radio
     end
     properties (Access = private)
         Open = struct('radio',{},'role',{},'clock',{},'channels',{})
-        Rng = RandStream('twister','Seed',7)
+        Rng
         Pool                        % ready-made noise; a random piece of it is much faster than new noise
         Filtered = struct('key',{},'noise',{})
         Fading = struct('entry',{},'gone',{})
@@ -43,7 +45,7 @@ classdef VirtualBench < handle
 
     methods
         function b = VirtualBench(name)
-            b.Scenario = name;
+            b.Scenario = name; b.Rng = RandStream('twister','Seed',7);      % every bench starts with the same noise
             r = [ radio('B210','','SIM30AD2D5',[0 0],1.2), radio('B210','','SIM30AD2F1',[1.2 0],-0.9), ...
                   radio('X310','192.168.10.2','SIM31AB0C7',[0.6 1.0],0.02), radio('X310','192.168.40.2','SIM31AB0D2',[1.8 0.9],-0.03) ];
             if any(strcmp(name, {'healthy','crash_when_fast'})), r(4).LinkRate = 200e6; end   % a 10 Gigabit link
@@ -113,6 +115,27 @@ classdef VirtualBench < handle
                 case 'hiccup',        r(3).HiccupAt = 30;            % one driver error, fine after reconnecting
                 case 'release_breaks_rx', b.ReleaseBreaksRx = true;
                 case 'slow_start',    b.StartDelay = 0.7; b.StatusIsEarly = true;
+                case 'slow_setup',    r = r(1); b.StartDelay = 0.7; b.StatusIsEarly = true; b.SetupClash = true;   % R2026a sets up in the background
+                case 'start_fails_once', r(1).TxHiccup = true;       % fine after reconnecting
+                case 'stuck_later',   r = r(1); b.StuckWide = true;
+                case 'one_b210_weak_tx', r = r(1); r.TxWeak = 2;     % the amplifier of its second channel is dead
+                case 'clock_2955',    r = r([1 3]); r(2).Ppm = 35;
+                case 'clock_2955_two_b210', r = r(1:3); r(3).Ppm = 35;
+                case 'clock_two_b210', r = r(1:2); r(2).Ppm = 35;
+                case 'clock_second_2955'                       % like typical, but the clock of the second 2955 is off
+                    r = r([1 3 4]); r(3).Address = r(2).Address; r(3).Plugged = false; r(3).Ppm = 35;
+                    b.Plan = {@() b.plug(2,false), @() b.plug(3,true)};
+                case 'check_repaired'                          % one loose antenna: works, but weak; comes back in order
+                    r = r([1 3]); r(2).NoAntenna = 2; r(2).AntennaLoss = 25;
+                    b.Plan = {@() b.plug(2,false), @() 0, @() 0, @() b.repair(2)};
+                case 'bare_repaired'                           % all its antennas were forgotten, which also makes the B210 look weak
+                    r = r([1 3]); r(2).NoAntenna = 1:4; r(2).AntennaLoss = 48;
+                    b.Plan = {@() b.plug(2,false), @() 0, @() 0, @() b.repair(2)};
+                case 'quick_swap_back'                         % the first 2955 fails, the second is tested, then the cable goes straight back
+                    r = r([1 3 4]); r(3).Address = r(2).Address; r(3).Plugged = false; r(2).NoAntenna = 2;
+                    b.Plan = {@() b.plug(2,false), @() b.plug(3,true), @() b.swap(3,2)};
+                case 'new_image',     r = r([1 3]); r(2).NewImage = '39.3';   % MATLAB puts another image on the 2955 when it is first used
+                case 'used_elsewhere', r = r([1 3]); r(2).Elsewhere = true;   % another program holds the 2955: the search leaves it out
                 case 'slow_stop',     b.StopDelay = 0.6;
                 case 'crash_when_fast', r(4).FailsAbove = 30e6;
                 case 'lazy_gain',     b.LazyGain = true;
@@ -132,6 +155,7 @@ classdef VirtualBench < handle
         function hide(b, k), b.Radios(k).Hidden = 1; end
         function weaken(b, seed), for i = 1:numel(b.Public), b.Public(i).dBm = b.Public(i).dBm - 27; end, b.AirSpread = 8; b.AirSeed = seed; end
         function repair(b, k), b.Radios(k).NoAntenna = []; b.Radios(k).Plugged = true; end
+        function swap(b, out, in), b.plug(out, false); b.repair(in); end
 
         function r = search(b)
             % the radios that answer this time; while nobody uses a radio that
@@ -140,7 +164,7 @@ classdef VirtualBench < handle
                 b.Idle = b.Idle + 1;
                 if b.Idle > 1, step = b.Plan{1}; b.Plan(1) = []; step(); b.Used = ~isempty(b.Plan) && ~any([b.Radios([b.Radios.Plugged]).Fresh]); end
             end
-            here = [b.Radios.Hidden] == 0 & [b.Radios.Plugged]; here(b.Impostor) = false;
+            here = [b.Radios.Hidden] == 0 & [b.Radios.Plugged] & ~[b.Radios.Elsewhere]; here(b.Impostor) = false;
             r = b.Radios(here);
             for k = 1:numel(b.Radios), b.Radios(k).Hidden = max(b.Radios(k).Hidden - 1, 0); end
         end
@@ -174,6 +198,10 @@ classdef VirtualBench < handle
             if strcmp(platform,'B210') && channels + sum([mine.channels]) == 3
                 error('VirtualBench:channels', 'b200: 2 RX 1 TX and 1 RX 2 TX configurations not possible');   % as in the UHD source
             end
+            if b.SetupClash && strcmp(role,'receive') && any(arrayfun(@(e) e.radio == k && toc(e.since) < e.delay, b.OnAir))
+                error('VirtualBench:clash', 'Could not execute UHD driver command: the radio is being set up by another object.');
+            end
+            if ~isempty(b.Radios(k).NewImage), b.Radios(k).Image = b.Radios(k).NewImage; b.Radios(k).Build = 'ccf87eb'; end
             if strcmp(role,'receive'), b.Radios(k).Upset = false; b.Turns = b.Turns + strcmp(platform,'X310'); end
             b.Used = true; b.Idle = 0; b.Radios(k).Fresh = false;
             b.Open(end+1) = struct('radio',k,'role',role,'clock',clock,'channels',channels);
@@ -195,6 +223,7 @@ classdef VirtualBench < handle
         function yes = losesBurst(b, k), yes = b.Radios(k).LoseBurst; b.Radios(k).LoseBurst = false; end
 
         function countStart(b, k, rate)
+            if b.Radios(k).TxHiccup, b.Radios(k).TxHiccup = false; error('VirtualBench:txHiccup', 'Could not execute UHD driver command in ''sendData_c'': timeout.'); end
             if rate > b.Radios(k).TxFailsAbove, error('VirtualBench:txFast', 'Could not execute UHD driver command in ''sendData_c'': timeout.'); end
             b.Radios(k).TxCrashAt = b.Radios(k).TxCrashAt - 1;
             if b.Radios(k).TxCrashAt <= 0, error('VirtualBench:txCrash', 'Could not execute UHD driver command in ''sendData_c'': no response from the radio.'); end
@@ -216,7 +245,8 @@ classdef VirtualBench < handle
             end
         end
         function stopTransmission(b, k)
-            if b.StuckOn, return; end
+            here = b.OnAir([b.OnAir.radio] == k);
+            if b.StuckOn || b.StuckWide && any(arrayfun(@(e) max(e.f) - min(e.f) > 2e6, here)), return; end
             for i = find([b.OnAir.radio] == k), b.Fading = [b.Fading struct('entry',b.OnAir(i),'gone',tic)]; end
             b.OnAir([b.OnAir.radio] == k) = [];
         end
@@ -342,7 +372,7 @@ end
 function r = radio(platform, address, serial, place, ppm)
 r = struct('Platform',platform,'Address',address,'Serial',serial,'Status','Success','Place',place,'Ppm',ppm, ...
     'Usb',3,'LinkRate',61.44e6,'RxDead',[],'TxDead',[],'NoAntenna',[],'Silent',false,'GainStuck',false,'HalfBand',false,'CrashOnAir',false,'FadeOnceAt',NaN,'TxCrashAt',NaN,'TxCut',[],'HiccupAt',NaN,'FailsAbove',Inf, ...
-    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true);
+    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','');
 if strcmp(platform,'X310'), r.TxDead = [1 2]; r.Usb = 0; r.LinkRate = 25e6; end   % 1 Gigabit link
 end
 

@@ -6,7 +6,7 @@ classdef tBuildingBlocks < BenchTest
     end
     methods
         function tx = transmitter(tc)
-            s = usrp_test_settings; s.settle = 0.05; s.startWait = 1;
+            s = usrp_test_settings; s.settle = 0.05; s.setupTime = 0; s.startWait = 1;
             tx = usrptest.Transmitter(tc.b210, 1e6, 2.45e9, [1 2], s);
         end
     end

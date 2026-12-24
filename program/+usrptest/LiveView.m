@@ -41,7 +41,7 @@ classdef LiveView < handle
             % everything the page shows, as plain data
             names = {'Connection','Receive','Transmit','Signal strength','Bandwidth'};
             d = struct('virtual',strcmp(log.mode,'virtual'), 'phase',log.phase, 'headline',log.headline, 'detail',log.detail, ...
-                'step',log.step, 'report',log.report, 'time',posixtime(datetime('now','TimeZone','UTC')), 'radios',[], 'latest',{{}});
+                'step',log.step, 'report',log.report, 'time',posixtime(datetime('now','TimeZone','UTC')), 'radios',[], 'latest',{{}}, 'hints',{{}});
             d.radios = struct('model',{},'serial',{},'where',{},'here',{},'verdict',{},'speed',{},'tests',{},'notes',{});
             for r = log.radios
                 verdict = log.verdict(r.serial);
@@ -57,6 +57,10 @@ classdef LiveView < handle
                 speed = ''; if r.bestRate > 0, speed = sprintf('up to %g MS/s', r.bestRate/1e6); end
                 d.radios(end+1) = struct('model',r.model, 'serial',r.shown, 'where',r.where, 'here',r.connected, ...
                     'verdict',verdict, 'speed',speed, 'tests',tests, 'notes',{notes});
+            end
+            % what to check on the computer, and for radios that were not found
+            for e = log.entries(cellfun(@isempty, {log.entries.radio}) & ~cellfun(@isempty, {log.entries.note}))
+                d.hints{end+1} = [regexprep(e.value, '\.$', '') '. ' e.note];
             end
             for e = log.entries(max(end-6,1):end)
                 d.latest{end+1} = strtrim([e.radio ' ' lower(e.test) channel(e) ': ' e.value]);
