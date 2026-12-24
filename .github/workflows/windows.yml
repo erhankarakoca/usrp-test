@@ -72,7 +72,10 @@ jobs:
           $adapter = Get-NetAdapter | Where-Object InterfaceAlias -like 'vEthernet*' | Select-Object -First 1
           New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress 192.168.10.2 -PrefixLength 24 | Out-Null
           Start-Sleep 4
-          Start-Process python -ArgumentList "$pwd\.github\windows\standin2955.py", '192.168.10.2', 'C:\t\image.txt', 'C:\t\standin.txt' -RedirectStandardError C:\t\standin-errors.txt -WindowStyle Hidden
+          # started through WMI, because everything else ends together with this step
+          $python = (Get-Command python).Source; $script = "$pwd\.github\windows\standin2955.py"
+          $line = "cmd.exe /c `"`"$python`" `"$script`" 192.168.10.2 C:\t\image.txt C:\t\standin.txt 2> C:\t\standin-errors.txt`""
+          Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $line } | Format-List ReturnValue, ProcessId
           Start-Sleep 3
           Get-Content C:\t\standin.txt, C:\t\standin-errors.txt
           if (-not (Select-String -Quiet 'ready' C:\t\standin.txt)) { throw 'The stand-in did not start.' }
