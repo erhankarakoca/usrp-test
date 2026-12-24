@@ -2,7 +2,7 @@
 # that writes down how it was started. Needs Windows PowerShell 5 and a computer without MATLAB.
 param([string]$Tool = (Resolve-Path "$PSScriptRoot\..\..").Path)
 $ErrorActionPreference = 'Stop'
-$work = 'C:\t'; $log = "$work\stub.txt"; $usual = "$env:ProgramW6432\MATLAB"; $script:bad = 0; $script:n = 0
+$work = 'C:\t'; $log = "$work\stub.txt"; $usual = "$env:ProgramW6432\MATLAB"; $script:failed = 0; $script:checks = 0
 if (Test-Path $usual) { throw "There is a MATLAB in $usual" }
 New-Item -ItemType Directory -Force $work | Out-Null
 Add-Type -OutputType ConsoleApplication -OutputAssembly "$work\stub.exe" -TypeDefinition @'
@@ -31,7 +31,7 @@ function Launch($file, $keys = '', $code = 0, $cmd = "$env:SystemRoot\System32\c
     if (-not $p.WaitForExit(40000)) { $p.Kill(); $exit = 'did not end' } else { $exit = $p.ExitCode }
     $r = Seen; $r.exit = $exit; $r.text = $out.Result + $err.Result; $r
 }
-function Check($what, $ok, $r) { $script:n++; if ($ok) { "ok    $what" } else { $script:bad++; "FAIL  $what"; ($r | Out-String).Trim() -replace '(?m)^', '        ' } }
+function Check($what, $ok, $r) { $script:checks++; if ($ok) { "ok    $what" } else { $script:failed++; "FAIL  $what"; ($r | Out-String).Trim() -replace '(?m)^', '        ' } }
 
 $t = Place 'USRP_Test'; $bat = "$t\RUN_USRP_TEST.bat"
 Clean; $r = Launch $bat
@@ -57,9 +57,8 @@ $r = Launch $bat '' 0 "$env:SystemRoot\System32\cmd.exe" "$env:Path;$work\elsewh
 
 Clean; Install "$usual\R2026a"
 $names = 'USRP Test (1)', 'a & b', '100% sure %TEMP%', 'wow! it''s', ([char]0xD6 + "l$([char]0xE7)$([char]0xFC)m $([char]0x15E)ubat $([char]0x11F)$([char]0x131)$([char]0x130)"), 'a^b=c;d,e', '[x] $y'
-foreach ($n in $names) { $d = Place $n; $r = Launch "$d\RUN_USRP_TEST.bat" '' 2
-    Check "folder name: $n" ($r.USRP_PROGRAM -eq "$d\program" -and $r.script -eq 'True' -and $r.exit -eq 2) $r }
-$before = (Get-PSDrive -PSProvider FileSystem).Count
+foreach ($name in $names) { $d = Place $name; $r = Launch "$d\RUN_USRP_TEST.bat" '' 2
+    Check "folder name: $name" ($r.USRP_PROGRAM -eq "$d\program" -and $r.script -eq 'True' -and $r.exit -eq 2) $r }
 $r = Launch "\\localhost\C$\t\USRP_Test\RUN_USRP_TEST.bat"; Check 'started from a network folder' ($r.script -eq 'True' -and $r.exit -eq 0) $r
 Check 'and the drive letter for it is given back' ((& "$env:SystemRoot\System32\net.exe" use | Out-String) -notmatch 'localhost') @{ text = (& "$env:SystemRoot\System32\net.exe" use | Out-String) }
 New-Item -ItemType Directory -Force "$work\alone" | Out-Null; Copy-Item $bat "$work\alone"
@@ -74,8 +73,8 @@ function DoubleClick($file, $seconds) {
     if (-not $p.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /t /f /pid $p.Id | Out-Null }; $r
 }
 $r = DoubleClick $bat 20; Check 'double-click: starts, and the window stays open at the end' ($r.exe -like '*\R2026a\*' -and $r.stays) $r
-foreach ($n in $names) { $r = DoubleClick "$work\$n\RUN_USRP_TEST.bat" 20; Check "double-click in folder: $n" ($r.USRP_PROGRAM -eq "$work\$n\program" -and $r.stays) $r }
+foreach ($name in $names) { $r = DoubleClick "$work\$name\RUN_USRP_TEST.bat" 20; Check "double-click in folder: $name" ($r.USRP_PROGRAM -eq "$work\$name\program" -and $r.stays) $r }
 Install "$usual\R2026b"
 $r = DoubleClick $bat 30; Check 'double-click with both: takes R2026a by itself after 10 seconds' ($r.exe -like '*\R2026a\*' -and $r.took -gt 8 -and $r.took -lt 16) $r
 Clean
-"$script:n checks, $script:bad failed"; if ($script:bad) { exit 1 }
+"$script:checks checks, $script:failed failed"; if ($script:failed) { exit 1 }

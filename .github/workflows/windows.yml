@@ -28,6 +28,7 @@ jobs:
 
   tests:
     name: Tests ${{ matrix.part }}/4, ${{ matrix.release }}
+    if: github.ref == 'refs/heads/main'      # the quick checks run on every branch
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
@@ -68,11 +69,52 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force C:\t | Out-Null
           Set-Content -NoNewline C:\t\image.txt '39.2'
-          New-NetIPAddress -InterfaceAlias 'Loopback Pseudo-Interface 1' -IPAddress 192.168.10.2 -PrefixLength 24 | Format-List IPAddress, AddressState
+          netsh interface ipv4 set interface 'Loopback Pseudo-Interface 1' dhcpstaticipcoexistence=enabled
+          netsh interface ipv4 add address name='Loopback Pseudo-Interface 1' address=192.168.10.2 mask=255.255.255.0 store=active
+          Get-NetIPAddress -IPAddress 192.168.10.2 | Format-List InterfaceAlias, IPAddress, AddressState
           Start-Sleep 4
           Start-Process python -ArgumentList "$pwd\.github\windows\standin2955.py", '192.168.10.2', 'C:\t\image.txt', 'C:\t\standin.txt' -RedirectStandardError C:\t\standin-errors.txt -WindowStyle Hidden
           Start-Sleep 3
           Get-Content C:\t\standin.txt, C:\t\standin-errors.txt
+          if (-not (Select-String -Quiet 'ready' C:\t\standin.txt)) { throw 'The stand-in did not start.' }
       - uses: matlab-actions/run-command@v3
         with:
           command: addpath('.github/windows'); check_driver('C:\t\image.txt', 'C:\t\standin.txt')
+
+  turkish-windows:
+    name: Turkish Windows and live window, ${{ matrix.release }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [R2026a, R2026b]
+    steps:
+      - uses: actions/checkout@v7
+      - name: MATLAB with both real USRP add-ons
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+          cache: true
+          products: ${{ env.PRODUCTS }}
+      - name: Turkish settings, folder and adapter name
+        shell: powershell
+        run: .\.github\windows\prepare_turkish.ps1
+      - name: The command of the start file, simulated radios
+        uses: matlab-actions/run-command@v3
+        with:
+          command: cd(getenv('USRP_PROGRAM')); exit(run_usrp_test(getenv('USRP_MODE')).exitCode)
+      - name: The live window and the report in Edge
+        if: always()
+        shell: powershell
+        run: .\.github\windows\look.ps1
+      - name: Network adapters
+        if: always()
+        uses: matlab-actions/run-command@v3
+        with:
+          command: addpath('.github/windows'); check_facts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: seen-${{ matrix.release }}
+          path: C:\t\seen

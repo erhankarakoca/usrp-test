@@ -5,8 +5,8 @@ function t = imageAdvice(platform, probeText, release, other)
 %   the advice is to change the release, not the radio.
 %   other is a second MATLAB release on this computer, '' if there is none.
 if startsWith(platform, 'B2')                   % gets its firmware from the computer every time
-    t = ['Its firmware does not fit this MATLAB. Unplug it and plug it in again. If that does not help, run the setup of the ' ...
-        'B210 add-on again (Add-Ons > Manage Add-Ons).'];
+    t = ['Its firmware does not fit this MATLAB. Unplug it and plug it in again. If that does not help, open the Add-Ons panel ' ...
+        'in MATLAB and click the setup button of the B210 add-on.'];
     return
 end
 has = ''; needs = '';
