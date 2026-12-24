@@ -13,9 +13,12 @@ f.usb = ask(['Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '
 end
 
 function t = ask(command)
+% The answer travels as numbers. On the way from PowerShell to MATLAB, Windows
+% replaces letters it does not know, such as those in Turkish adapter names.
 try
-    [bad, t] = system(['powershell -NoProfile -NonInteractive -Command "' command '"']);
-    if bad, t = ''; end
+    [bad, t] = system(['powershell -NoProfile -NonInteractive -Command "$t = @(' command ') -join [char]10; ' ...
+        '[BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($t))"']);
+    if bad, t = ''; else, t = native2unicode(uint8(sscanf(strrep(t, '-', ' '), '%x')).', 'UTF-8'); end
 catch
     t = '';
 end

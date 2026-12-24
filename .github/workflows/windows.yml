@@ -69,9 +69,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force C:\t | Out-Null
           Set-Content -NoNewline C:\t\image.txt '39.2'
-          netsh interface ipv4 set interface 'Loopback Pseudo-Interface 1' dhcpstaticipcoexistence=enabled
-          netsh interface ipv4 add address name='Loopback Pseudo-Interface 1' address=192.168.10.2 mask=255.255.255.0 store=active
-          Get-NetIPAddress -IPAddress 192.168.10.2 | Format-List InterfaceAlias, IPAddress, AddressState
+          $adapter = Get-NetAdapter | Where-Object InterfaceAlias -like 'vEthernet*' | Select-Object -First 1
+          New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress 192.168.10.2 -PrefixLength 24 | Out-Null
           Start-Sleep 4
           Start-Process python -ArgumentList "$pwd\.github\windows\standin2955.py", '192.168.10.2', 'C:\t\image.txt', 'C:\t\standin.txt' -RedirectStandardError C:\t\standin-errors.txt -WindowStyle Hidden
           Start-Sleep 3
@@ -80,6 +79,12 @@ jobs:
       - uses: matlab-actions/run-command@v3
         with:
           command: addpath('.github/windows'); check_driver('C:\t\image.txt', 'C:\t\standin.txt')
+      - name: Is the stand-in still there?
+        if: always()
+        shell: powershell
+        run: |
+          Get-NetIPAddress -IPAddress 192.168.10.2 | Format-List InterfaceAlias, IPAddress, AddressState
+          Get-Process python -ErrorAction SilentlyContinue | Format-Table Id, StartTime; Get-Content C:\t\standin.txt, C:\t\standin-errors.txt
 
   turkish-windows:
     name: Turkish Windows and live window, ${{ matrix.release }}

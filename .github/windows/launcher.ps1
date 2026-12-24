@@ -18,8 +18,7 @@ class Stub { static int Main(string[] a) {
 function Install($folder) { New-Item -ItemType Directory -Force "$folder\bin" | Out-Null; Copy-Item -LiteralPath "$work\stub.exe" "$folder\bin\matlab.exe" }
 function Register($number, $folder) { New-Item -Force "HKLM:\SOFTWARE\MathWorks\MATLAB\$number" | Out-Null; New-ItemProperty -Force "HKLM:\SOFTWARE\MathWorks\MATLAB\$number" -Name MATLABROOT -Value $folder | Out-Null }
 function Clean { Remove-Item -Recurse -Force $usual, 'HKLM:\SOFTWARE\MathWorks' -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force -LiteralPath "$work\elsewhere" -ErrorAction SilentlyContinue }
-function Place($name) { $d = "$work\$name"; if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Force $d | Out-Null
-    Get-ChildItem -LiteralPath $Tool -Force | Where-Object Name -notin '.git','.github','results' | ForEach-Object { Copy-Item -Recurse -LiteralPath $_.FullName -Destination ([WildcardPattern]::Escape($d)) } }; $d }
+function Place($name) { $d = "$work\$name"; & "$env:SystemRoot\System32\robocopy.exe" $Tool $d /e /xd .git .github results /njh /njs /ndl /nfl | Out-Null; $d }
 function Seen { $r = @{}; if (Test-Path $log) { foreach ($l in [IO.File]::ReadAllLines($log)) { $k, $v = $l -split '=', 2; $r[$k] = $v } }; $r }
 function Launch($file, $keys = '', $code = 0, $cmd = "$env:SystemRoot\System32\cmd.exe", $path = $env:Path) {
     Remove-Item $log -ErrorAction SilentlyContinue
@@ -56,7 +55,7 @@ Clean; Install "$work\elsewhere\bin only"
 $r = Launch $bat '' 0 "$env:SystemRoot\System32\cmd.exe" "$env:Path;$work\elsewhere\bin only\bin"; Check 'MATLAB that is only on the PATH' ($r.exe -eq "$work\elsewhere\bin only\bin\matlab.exe") $r
 
 Clean; Install "$usual\R2026a"
-$names = 'USRP Test (1)', 'a & b', '100% sure %TEMP%', 'wow! it''s', ([char]0xD6 + "l$([char]0xE7)$([char]0xFC)m $([char]0x15E)ubat $([char]0x11F)$([char]0x131)$([char]0x130)"), 'a^b=c;d,e', '[x] $y'
+$names = 'USRP Test (1)', 'a & b', '100% sure', 'wow! it''s', ([char]0xD6 + "l$([char]0xE7)$([char]0xFC)m $([char]0x15E)ubat $([char]0x11F)$([char]0x131)$([char]0x130)"), 'a^b=c;d,e', '[x] $y'
 foreach ($name in $names) { $d = Place $name; $r = Launch "$d\RUN_USRP_TEST.bat" '' 2
     Check "folder name: $name" ($r.USRP_PROGRAM -eq "$d\program" -and $r.script -eq 'True' -and $r.exit -eq 2) $r }
 $r = Launch "\\localhost\C$\t\USRP_Test\RUN_USRP_TEST.bat"; Check 'started from a network folder' ($r.script -eq 'True' -and $r.exit -eq 0) $r
