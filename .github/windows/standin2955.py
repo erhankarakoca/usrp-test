@@ -26,7 +26,8 @@ def identity(serial, address):
 
 def main(address, version_file, log_file):
     log = open(log_file, 'a', buffering=1)
-    memory = {SHARED: 6 << 16 | 1, REGISTERS + 4 * 3: 0x67, REGISTERS + 4 * 4: 0, REGISTERS + 4 * 5: 1}
+    memory = {SHARED: 6 << 16 | 1, SHARED + 4: 0x1234ABCD, SHARED + 40: 64,       # firmware 6.1, no GPS receiver
+              REGISTERS + 4 * 3: 0x67, REGISTERS + 4 * 4: 0, REGISTERS + 4 * 5: 1}
     data = identity('31ABC55', address)
     for k in range(0, len(data) - 3, 4):
         memory[SHARED + 4 * 13 + k] = struct.unpack('>I', data[k:k + 4])[0]

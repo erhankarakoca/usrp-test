@@ -12,12 +12,26 @@ for v = {'39.2','39.3','38.0'}
     show(standinLog, 'findsdru, one address', @() disp(findsdru('192.168.10.2')));
     show(standinLog, 'probesdru', @() probe());
     show(standinLog, 'findsdru, in detail', @() disp(findsdru('192.168.10.2', StatusOnly=false)));
-    show(standinLog, 'receiving with one input', @() capture(usrptest.Receiver(x, 5e6, 1, 2.45e9)));
+    show(standinLog, 'receiving with one input', @() profiled(@() capture(usrptest.Receiver(x, 5e6, 1, 2.45e9))));
     show(standinLog, 'receiving with four inputs', @() capture(usrptest.Receiver(x, 1e6, 1:4, 2.45e9)));
 end
+fprintf('\n################ what the add-on says about loading images\n');
+d = dir(fullfile(matlabshared.supportpkg.getSupportPackageRoot, 'resources', '**', 'en', '*.xml'));
+for f = d.'
+    t = splitlines(string(fileread(fullfile(f.folder, f.name)))); t = strip(t(contains(t, ["efault FPGA","efault image","efault bitstream","ustom FPGA","ustom image","on-default"])));
+    if ~isempty(t), fprintf('%s\n', f.name); fprintf('    %s\n', extractBefore(t + blanks(400), 400)); end
+end
+end
+function profiled(f)
+% the names of the functions that take part, also of those without readable code
+profile('on'); try f(); e = []; catch e, end
+p = profile('info'); profile('off'); n = {p.FunctionTable.FunctionName};
+n = n(~cellfun(@isempty, regexpi(n, 'fpga|image|bitstream|rfnoc|block|load|driver|sdru|uhd', 'once')));
+fprintf('    functions: %s\n', strjoin(unique(n), ', ')); if ~isempty(e), rethrow(e); end
 end
 function probe(), [t, bad] = probesdru('192.168.10.2'); fprintf('bad = %g\n%s\n', bad, t); end
 function show(standinLog, what, f)
+pause(3);                                       % until the stand-in is free again
 before = numel(fileread(standinLog)); fprintf('\n======== %s\n', what); t = tic;
 try f(); catch e, fprintf('ERROR %s\n%s\n', e.identifier, regexprep(e.message, '(?m)^', '    | ')); end
 seen = fileread(standinLog); fprintf('    (%.0f s)  the stand-in noted:\n%s', toc(t), regexprep(seen(before+1:end), '(?m)^(?=.)', '      > '));
