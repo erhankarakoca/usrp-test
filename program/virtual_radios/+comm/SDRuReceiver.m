@@ -21,7 +21,7 @@ classdef SDRuReceiver < matlab.System
         Gain = 8
     end
     properties (Access = private)
-        Radio, Calls = 0, Time = 0, Air, Done = 0
+        Radio, Calls = 0, Time = 0, Air, Done = 0, Since = []
     end
 
     methods
@@ -69,7 +69,12 @@ classdef SDRuReceiver < matlab.System
             b = VirtualBench.current; r = b.Radios(obj.Radio);
             N = obj.SamplesPerFrame; ch = obj.ChannelMapping; n = numel(ch);
             fs = obj.MasterClockRate/obj.DecimationFactor;
-            overrun = uint32(0); time = obj.Time; y = zeros(N, n, 'single'); len = N;
+            overrun = uint32(0); time = obj.Time; y = zeros(N, n, 'single'); len = N; mayUse(b, obj.Radio);
+            if b.NonBlocking                                                            % comes back at once, with or without data
+                if isempty(obj.Since), obj.Since = tic; end
+                if toc(obj.Since) < N/fs, len = 0; y = obj.convert(y); return; end
+                obj.Since = [];
+            end
             obj.Calls = obj.Calls + 1;
             if obj.Calls == 1 || r.Silent, len = 0; y = obj.convert(y); return; end      % no valid data yet
             if r.CrashOnAir && ~isempty(b.OnAir)

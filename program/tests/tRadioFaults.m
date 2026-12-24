@@ -112,7 +112,10 @@ classdef tRadioFaults < BenchTest
             tc.verifySubstring(strjoin(r.results.details), 'sendData_c');
         end
         function receiverIsNotOpenedWhileTheTransmitterIsBeingSetUp(tc)
-            r = tc.bench('slow_setup'); tc.passes(r, {tc.B1});
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; %#ok<NASGU>
+            s = usrp_test_settings; s.waitForNext = 0; s.setupTime = 0.8; %#ok<STRNU>  the simulated radio needs 0.7 s
+            [~, r] = evalc('run_usrp_test("virtual", Scenario="slow_setup", Folder=out, Show=false, Settings=s)');
+            tc.passes(r, {tc.B1});
             tc.verifyFalse(contains(strjoin(r.results.details), 'being set up'));
         end
         function transmitGainThatNeedsAReleaseIsNoFault(tc)

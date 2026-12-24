@@ -13,7 +13,7 @@ classdef Transmitter < handle
         on = false                              % told to send and not yet told to stop
     end
     properties (Access = private)
-        dev, connected = false
+        dev
     end
     methods
         function obj = Transmitter(radio, rate, frequency, channels, settings)
@@ -24,14 +24,17 @@ classdef Transmitter < handle
                 'MasterClockRate',clock, 'InterpolationFactor',divider);
         end
 
-        function start(obj, channel, waveform, gain, fresh)
-            % fresh = true reconnects first, so that new settings count for certain
+        function start(obj, channel, waveform, gain, fresh, aside)
+            % fresh = true reconnects first, so that new settings count for certain.
+            % aside: seconds to leave this radio alone while the driver sets it up
+            if nargin < 5, fresh = false; end
+            if nargin < 6, aside = 0; end
             peak = max(abs(waveform));
             if gain > obj.settings.maxTransmitGain || peak > obj.Amplitude + 1e-9
                 error('usrptest:power', 'Refused to transmit above the power limit.');
             end
             obj.stop();
-            if nargin > 4 && fresh, release(obj.dev); obj.connected = false; end
+            if fresh, release(obj.dev); end
             here = obj.channels == channel;
             data = complex(zeros(numel(waveform), numel(obj.channels)));
             data(:,here) = waveform;            % the other channel stays silent
@@ -40,12 +43,10 @@ classdef Transmitter < handle
             try
                 obj.send(data);
             catch e                             % a single driver error is forgiven by reconnecting
-                obj.errors{end+1} = e; release(obj.dev); obj.connected = false;
+                obj.errors{end+1} = e; release(obj.dev);
                 obj.send(data);
             end
-            % R2026a sets the radio up in the background. MathWorks waits 10 s in its
-            % own example before anybody uses the receiver of the same radio.
-            if ~obj.connected, pause(obj.settings.setupTime); obj.connected = true; end
+            pause(aside);
             clock = tic; pause(obj.settings.settle);
             while ~isTransmitting(obj.dev)      % starting up can take seconds
                 if toc(clock) > obj.settings.startWait, error('usrptest:notOnAir', 'The transmitter did not start.'); end

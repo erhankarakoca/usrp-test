@@ -19,6 +19,22 @@ classdef tConnectionFaults < BenchTest
             n = tc.notes(r,tc.R1,'WARN');
             for want = {'39.2','39.3','another 2955'}, tc.verifySubstring(n, want{1}); end
         end
+        function changedImageEndsTheTestBeforeTheNext2955(tc)
+            r = tc.bench('new_image', 0.03);
+            tc.verifyNotEmpty(r.results.halt); tc.verifyEqual(r.results.phase, 'stopped');
+            tc.verifySubstring(r.results.headline, 'another 2955');
+        end
+        function imageThatCannotBeReadAfterAFailureEndsTheTestToo(tc)
+            r = tc.bench('image_lost', 0.03);
+            tc.verifySubstring(tc.notes(r,tc.R1,'FAIL'), 'Do not unplug');
+            tc.verifySubstring(r.results.halt, 'Do not unplug'); tc.passes(r, {tc.B1});
+        end
+        function imageIsComparedEvenIfTheTestStopsEarly(tc)
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; %#ok<NASGU>
+            [~, r] = evalc('run_usrp_test("virtual", Scenario="new_image_and_stuck", Folder=out, Show=false)');
+            tc.verifySubstring(tc.notes(r,tc.R1,'WARN'), '39.3');
+            tc.verifyEqual(r.results.headline, 'Unplug the radio now');       % the transmitter is more urgent
+        end
         function unchangedImageIsShownAsProof(tc)
             r = tc.bench('typical');
             tc.verifySubstring(tc.notes(r,tc.R1,'PASS'), 'FPGA image 39.2 is unchanged');

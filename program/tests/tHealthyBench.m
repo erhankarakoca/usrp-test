@@ -13,6 +13,10 @@ classdef tHealthyBench < BenchTest
             best = @(s) r.radios(strcmp({r.radios.serial}, s)).bestRate/1e6;
             tc.verifyEqual([best(tc.B1) best(tc.R1) best(tc.R2)], [40 25 100]);
         end
+        function driverThatDoesNotWaitForDataIsNoFault(tc)
+            r = tc.bench('not_waiting');                     % MathWorks documents waiting, but nothing here depends on it
+            tc.passes(r, {tc.B1,tc.R1}); tc.verifyEqual(r.overall, 'PASS', r.text);
+        end
         function transmitPowerStaysUnderTheSafeLimit(tc)
             tc.bench('only_b210');
             % UHD manual: at most +20 dBm at 89.8 dB gain; a B210 input survives -15 dBm.

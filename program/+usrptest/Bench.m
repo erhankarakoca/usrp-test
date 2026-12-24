@@ -76,7 +76,7 @@ classdef Bench < handle
             f = b.settings.toneFrequency; if ~isnumeric(f), f = 2.478e9; end
             for k = find([b.radios.usable])
                 try
-                    b.rx{k} = usrptest.Receiver(b.radios(k), b.Rate, 1:b.radios(k).rxChannels, f);
+                    b.rx{k} = b.receiver(k, b.Rate, 1:b.radios(k).rxChannels, f);
                     b.rx{k}.capture();
                 catch e
                     b.drop(k, e, 'No data received');
@@ -105,6 +105,16 @@ classdef Bench < handle
         end
 
         function list = open(b), list = find(~cellfun(@isempty, b.rx)); end
+
+        function r = receiver(b, k, varargin)
+            r = usrptest.Receiver(b.radios(k), varargin{:}); r.patience = b.settings.patience;
+        end
+
+        function s = aside(b, t, listeners)
+            % R2026a sets a transmitter up in the background. MathWorks waits 10 s in its
+            % own example before anybody uses the receiver of the same radio.
+            s = b.settings.setupTime*any(listeners == t);
+        end
 
         function x = hear(b, k, levelled)
             % fresh samples from one radio, or [] after taking a failing radio out of the test
@@ -186,7 +196,7 @@ classdef Bench < handle
             for k = b.open(), b.rx{k}.resetGain(); end
             waiting = b.open(); used = 0; top = b.settings.maxTransmitGain;
             for g = unique(max(top - [20 10 0], 0))
-                b.silence(tx, t); tx.start(c, b.tone, g, true); used = g;
+                b.silence(tx, t); tx.start(c, b.tone, g, true, b.aside(t, b.open())); used = g;
                 b.waitForTone(b.open(), b.settings.startWait);      % whoever hears it first proves that it is on air
                 for k = waiting, b.listen(t, c, k, g); end
                 deaf = arrayfun(@(k) ~any(b.of(t,c,k,'heard')), waiting);
@@ -209,6 +219,7 @@ classdef Bench < handle
             tx.stop();
             L = b.links([b.links.tx] == t & [b.links.prominence] >= 20 & ismember([b.links.rx], b.open()));
             if isempty(L), return; end
+            if any([L.rx] ~= t), L = L([L.rx] ~= t); end            % leaves the radio itself alone, if possible
             [~, i] = max([L.prominence]); clock = tic;              % the input that hears this radio best
             while toc(clock) <= b.settings.startWait
                 x = b.hear(L(i).rx); if isempty(x), return; end
@@ -299,7 +310,7 @@ classdef Bench < handle
                 for i = 1:numel(gains)
                     b.silence(tx, t);
                     try
-                        tx.start(c, b.tone, gains(i), fresh);
+                        tx.start(c, b.tone, gains(i), fresh, b.aside(t, k));
                     catch e
                         if fresh, rethrow(e); end                   % a fault of the transmitter
                         b.log.keep([b.radios(t).serial ': changing the gain without reconnecting'], e);
@@ -549,10 +560,10 @@ classdef Bench < handle
               b.log.say(sprintf('%s receives without a break', b.log.label(k, b.radios)));
               for attempt = 1:2
                 try
-                    b.rx{k} = usrptest.Receiver(b.radios(k), b.Rate, 1:n, b.f0, Samples=50000, Steady=true);
-                    for i = 1:10, b.rx{k}.read(); end               % the first frames are allowed to stumble
+                    b.rx{k} = b.receiver(k, b.Rate, 1:n, b.f0, Samples=50000, Steady=true);
+                    for i = 1:10, b.rx{k}.next(); end               % the first frames are allowed to stumble
                     bad = 0;
-                    for i = 1:60, [x, lost] = b.rx{k}.read(); bad = bad + (lost || isempty(x)); end
+                    for i = 1:60, [~, lost] = b.rx{k}.next(); bad = bad + lost; end
                     if bad > 0 && attempt == 1, b.closeReceiver(k); continue; end      % a second chance for a busy computer
                     value = sprintf('%d x 1 MS/s for 3 s, %d of 60 blocks with lost samples', n, bad);
                     if bad == 0,     b.log.add(name, 'Receive', 0, 'PASS', value);
@@ -637,7 +648,7 @@ classdef Bench < handle
                 if t > 0 && attempt == 2, [tx, tones, t] = b.startSender(k, rate, numel(channels), needed); end
                 try
                     f = b.settings.wideFrequency; if t == 0, f = b.Quiet(1); end
-                    r = usrptest.Receiver(b.radios(k), rate, channels, f, burst);
+                    r = b.receiver(k, rate, channels, f, burst);
                     if attempt ~= 2
                         [~, lost] = readBurst(r, burst.Frames, 1);
                         if t > 0 && ~lost, [tx, tones, t] = b.startSender(k, rate, numel(channels), needed); end
@@ -698,9 +709,8 @@ classdef Bench < handle
             if t == k && receiving == 2, channels = [1 2]; end      % a B210 cannot run two receive and one transmit channel
             [w, tones] = usrptest.makeComb(sendRate, 0.8*sendRate, usrptest.Transmitter.Amplitude);
             tones = tones + (b.ppm(t) - b.ppm(k))*1e-6*f;           % known clock difference
-            s = b.settings; if t ~= k, s.setupTime = 0; end         % nobody uses the receiver of that B210 now
-            tx = usrptest.Transmitter(b.radios(t), sendRate, f, channels, s);
-            tx.start(c, w, b.settings.maxTransmitGain);
+            tx = usrptest.Transmitter(b.radios(t), sendRate, f, channels, b.settings);
+            tx.start(c, w, b.settings.maxTransmitGain, false, b.aside(t, k));
         end
 
         function [ok, m, x, best] = receiveBand(b, r, rate, tones)
@@ -773,15 +783,9 @@ end
 
 function [x, lost] = readBurst(r, frames, keep)
 % read one whole burst, but keep only its first part
-x = []; lost = false; got = 0; empty = 0; keep = min(keep, frames);
-while got < frames
-    [y, bad] = r.read();
-    if isempty(y)
-        empty = empty + 1;
-        if empty > 8, error('usrptest:noSamples', 'The radio was opened but delivered no usable samples.'); end
-        continue
-    end
-    got = got + 1; lost = lost || bad;
-    if got <= keep, x = [x; y]; end %#ok<AGROW>
+x = []; lost = false;
+for i = 1:frames
+    [y, bad] = r.next(); lost = lost || bad;
+    if i <= keep, x = [x; y]; end %#ok<AGROW>
 end
 end

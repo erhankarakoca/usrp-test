@@ -4,6 +4,7 @@ b = VirtualBench.current; k = b.lookUp(which, which); status = 0;
 head = sprintf('[INFO] [UHD] Virtual radios; UHD_%s\n', getSDRuDriverVersion);
 if isempty(k), info = [head 'Error: LookupError: KeyError: No devices found']; status = 1; return; end
 r = b.Radios(k);
+if strcmp(r.Image, 'lost'), info = [head 'Error: RuntimeError: x300 fw communication failure']; status = 1; return; end
 switch r.Status
     case 'Not compatible'
         info = [head sprintf('Error: RuntimeError: Expected FPGA compatibility number 39.0, but got 36.0:\nThe FPGA image on your device is not compatible with this host code build.')]; status = 1; return

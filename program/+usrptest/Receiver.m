@@ -7,6 +7,9 @@ classdef Receiver < handle
         radio, rate, channels, gain, frequency
         errors = {}                             % driver errors, also the forgiven ones
     end
+    properties
+        patience = 5                            % seconds without any data before the radio counts as silent
+    end
     properties (Access = private)
         dev, skip, steady, usualGain
     end
@@ -79,10 +82,24 @@ classdef Receiver < handle
 
         function x = frame(obj)
             for attempt = 1:8
-                [x, lost] = obj.read();
-                if ~isempty(x) && ~lost, return; end
+                [x, lost] = obj.next();
+                if ~lost, return; end
             end
-            error('usrptest:noSamples', 'The radio was opened but delivered no usable samples.');
+            error('usrptest:noSamples', 'The radio was opened but lost samples in every frame.');
+        end
+
+        function [x, lost] = next(obj)
+            % The next frame with data. MathWorks documents that its receiver waits for
+            % one, but "no data yet" may also come back at once: so tries and time count.
+            clock = tic; tries = 0;
+            while true
+                [x, lost] = obj.read(); tries = tries + 1;
+                if ~isempty(x), return; end
+                if tries >= 8 && toc(clock) > obj.patience
+                    error('usrptest:noSamples', 'The radio was opened but delivered no usable samples.');
+                end
+                pause(0.001);
+            end
         end
 
         function x = captureLevelled(obj)

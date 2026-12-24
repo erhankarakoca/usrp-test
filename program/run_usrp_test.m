@@ -22,13 +22,15 @@ settings = options.Settings; if isempty(settings), settings = usrp_test_settings
 settings.settle = 0.3;                              % seconds a transmitter needs after a change
 settings.searchAgain = 5;                           % seconds until freshly plugged radios are ready
 settings.lookEvery = 3;                             % seconds between two looks for a new radio
-settings.setupTime = 0;                             % seconds a B210 is left alone while its transmitter is set up
-if mode == "real" && isMATLABReleaseOlderThan('R2026b'), settings.setupTime = 10; end      % R2026a does that in the background
+settings.patience = 5;                              % seconds without any data before a radio counts as silent
+if ~isfield(settings, 'setupTime')                  % seconds a B210 is left alone while its transmitter is set up
+    settings.setupTime = 10*(mode == "real" && isMATLABReleaseOlderThan('R2026b'));         % R2026a does that in the background
+end
 if mode == "virtual"
     addpath(virtualFolder);
     VirtualBench.current(VirtualBench(char(options.Scenario)));
     settings.startWait = min(settings.startWait, 1.2); settings.settle = 0.05; settings.searchAgain = 0.05;
-    settings.lookEvery = 0.05; settings.waitForNext = min(settings.waitForNext, 0.1);
+    settings.lookEvery = 0.05; settings.waitForNext = min(settings.waitForNext, 0.1); settings.patience = 1;
 elseif contains([pathsep path pathsep], [pathsep virtualFolder pathsep])
     rmpath(virtualFolder);                          % simulated radios must never stand in for real ones
 end
@@ -61,7 +63,7 @@ try
         log.state('search', 'Looking for radios', 'This can take a minute.');
         log.heading('Looking for radios (this can take a minute)', 1);
         usrptest.findRadios(log, can, settings);
-        testRound(log, settings, true(1, numel(log.radios)));
+        danger = testRound(log, settings, true(1, numel(log.radios)));
     end
 catch e
     danger = stoppedEarly(log, e);
@@ -86,7 +88,7 @@ while waiting && ~allExpectedDone(log, settings)
     try
         log.state('search', 'A radio was connected', '');
         log.heading('A radio was connected', 1);
-        testRound(log, settings, usrptest.takeIn(log, can, fresh, here, settings));
+        danger = testRound(log, settings, usrptest.takeIn(log, can, fresh, here, settings));
     catch e
         danger = stoppedEarly(log, e);
     end
@@ -94,9 +96,10 @@ while waiting && ~allExpectedDone(log, settings)
     if danger || ~isempty(log.halt), break; end
 end
 if waiting, file = finishRound(log, settings, folder, clock, true, true); end
-if ~isempty(log.halt)
+if danger                                           % the window already says what is urgent
+elseif ~isempty(log.halt)
     log.state('stopped', 'Do not connect another 2955', log.halt);
-elseif ~danger
+else
     [~, head] = log.summary();
     log.state('done', ['Finished. ' head], 'You can close both windows. The report stays in the "results" folder.');
 end
@@ -104,9 +107,9 @@ r = struct('overall',log.overall, 'exitCode',find(strcmp(log.overall, {'PASS','F
     'entries',log.entries, 'radios',log.radios, 'report',file, 'results',log);
 end
 
-function testRound(log, settings, focus)
+function danger = testRound(log, settings, focus)
 % test the radios in focus; the other connected ones help by sending or listening
-if isempty(log.radios), return; end
+danger = false; if isempty(log.radios), return; end
 usable = [log.radios.usable] & [log.radios.connected]; focus = focus & usable;
 if ~any(focus), return; end
 log.testing = {log.radios(focus).serial};
@@ -114,16 +117,19 @@ names = arrayfun(@(k) log.label(k), find(focus), 'UniformOutput', false);
 log.state('test', ['Testing ' strjoin(names, ' and ')], '');
 radios = log.radios; for k = find(~usable), radios(k).usable = false; end
 bench = usrptest.Bench(log, radios, settings, focus);
-after = bench.run();
-log.radios(focus) = after(focus);
+try
+    after = bench.run(); log.radios(focus) = after(focus);
+catch e
+    danger = stoppedEarly(log, e);                  % the checks below are needed all the more
+end
 for k = find(focus)                                 % is it still the same radio that answers at this address?
     q = log.radios(k); if isempty(q.address), continue; end
     now = usrptest.search(log, q.address); other = char(now(1).SerialNum);
     if ~isempty(other) && ~strcmp(other, q.serial)
         log.add(q.serial, 'Connection', 0, 'FAIL', sprintf('another radio (%s) answers at the same address', other), ...
             'These results may be mixed up. Connect only one 2955 at a time, then test again.');
-    elseif usrptest.checkImage(log, q, settings)
-        log.halt = 'The FPGA image of this 2955 was changed while MATLAB used it. The card below says more.';
+    else
+        halt = usrptest.checkImage(log, q, settings); if ~isempty(halt), log.halt = halt; end
     end
 end
 log.testing = {};

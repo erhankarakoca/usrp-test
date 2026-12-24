@@ -22,7 +22,8 @@ classdef VirtualBench < handle
         StartDelay = 0.15           % seconds until a new transmission is really on air
         StopDelay = 0               % seconds until it is really gone
         StatusIsEarly = false       % isTransmitting says yes before anything is on air
-        SetupClash = false          % nobody may open the receiver of a radio while its transmitter is being set up
+        SetupClash = false          % nobody may use the receiver of a radio while its transmitter is being set up
+        NonBlocking = false         % the receiver says "no data yet" at once instead of waiting for it
         ReleaseBreaksRx = false     % releasing the transmitter upsets the receiver of the same radio
     end
     properties (Access = private)
@@ -134,6 +135,9 @@ classdef VirtualBench < handle
                 case 'quick_swap_back'                         % the first 2955 fails, the second is tested, then the cable goes straight back
                     r = r([1 3 4]); r(3).Address = r(2).Address; r(3).Plugged = false; r(2).NoAntenna = 2;
                     b.Plan = {@() b.plug(2,false), @() b.plug(3,true), @() b.swap(3,2)};
+                case 'not_waiting',   r = r([1 3]); b.NonBlocking = true;
+                case 'image_lost',    r = r([1 3]); r(2).NewImage = 'lost';   % loading another image was interrupted
+                case 'new_image_and_stuck', r = r([1 3]); r(2).NewImage = '39.3'; b.StuckOn = true;
                 case 'new_image',     r = r([1 3]); r(2).NewImage = '39.3';   % MATLAB puts another image on the 2955 when it is first used
                 case 'used_elsewhere', r = r([1 3]); r(2).Elsewhere = true;   % another program holds the 2955: the search leaves it out
                 case 'slow_stop',     b.StopDelay = 0.6;
@@ -198,13 +202,17 @@ classdef VirtualBench < handle
             if strcmp(platform,'B210') && channels + sum([mine.channels]) == 3
                 error('VirtualBench:channels', 'b200: 2 RX 1 TX and 1 RX 2 TX configurations not possible');   % as in the UHD source
             end
-            if b.SetupClash && strcmp(role,'receive') && any(arrayfun(@(e) e.radio == k && toc(e.since) < e.delay, b.OnAir))
-                error('VirtualBench:clash', 'Could not execute UHD driver command: the radio is being set up by another object.');
-            end
-            if ~isempty(b.Radios(k).NewImage), b.Radios(k).Image = b.Radios(k).NewImage; b.Radios(k).Build = 'ccf87eb'; end
+            if strcmp(role,'receive'), b.mayUse(k); end
+            if ~isempty(b.Radios(k).NewImage), b.Radios(k).Image = b.Radios(k).NewImage; b.Radios(k).Build = 'ccf87eb'; b.Radios(k).Silent = strcmp(b.Radios(k).Image,'lost'); end
             if strcmp(role,'receive'), b.Radios(k).Upset = false; b.Turns = b.Turns + strcmp(platform,'X310'); end
             b.Used = true; b.Idle = 0; b.Radios(k).Fresh = false;
             b.Open(end+1) = struct('radio',k,'role',role,'clock',clock,'channels',channels);
+        end
+
+        function mayUse(b, k)
+            if b.SetupClash && any(arrayfun(@(e) e.radio == k && toc(e.since) < e.delay, b.OnAir))
+                error('VirtualBench:clash', 'Could not execute UHD driver command: the radio is being set up by another object.');
+            end
         end
 
         function disconnect(b, k, role)
