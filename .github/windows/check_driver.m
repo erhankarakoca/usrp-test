@@ -10,7 +10,7 @@ release = ['R' version('-release')]; opens = strcmp(release, 'R2026a'); address 
 fprintf('\n%s, driver %s\n', release, getSDRuDriverVersion);
 s = usrp_test_settings; s.waitForNext = 0;
 
-fprintf('\n################ what the programs of the driver say\n'); quiet = usrptest.Results('real');
+image('39.2'); fprintf('\n################ what the programs of the driver say\n'); quiet = usrptest.Results('real');
 clock = tic; found = usrptest.search(quiet); fprintf('searching for all radios took %.1f s\n', toc(clock)); disp(struct2table(found, 'AsArray', true));
 check('the search finds the 2955 with its serial number', isscalar(found) && strcmp(found.SerialNum,'31ABC55') && strcmp(found.Platform,'X310') && strcmp(found.IPAddress,address));
 clock = tic; one = usrptest.search(quiet, address); fprintf('searching at one address took %.1f s\n', toc(clock));
@@ -23,7 +23,7 @@ if opens
 end
 
 for v = {'39.2','39.3','38.0','39.2 busy'}
-    fid = fopen(versionFile, 'w'); fprintf(fid, '%s', v{1}); fclose(fid); pause(3); from = asked();
+    image(v{1}); from = asked();
     busy = endsWith(v{1}, 'busy'); fprintf('\n################ a 2955 with image %s\n', v{1}); clock = tic;
     r = run_usrp_test("real", Show=false, Settings=s, Folder=fullfile(tempdir,'real')); fprintf('took %.0f s\n', toc(clock)); pause(3);
     text = strjoin([{r.entries.value} {r.entries.note}]); details = strjoin(r.results.details);
@@ -41,6 +41,7 @@ end
 check('nobody tried to load an image', ~contains(fileread(standinLog), 'LOAD AN IMAGE'));
 if bad > 0, error('%d checks failed.', bad); end
 
+    function image(version), fid = fopen(versionFile, 'w'); fprintf(fid, '%s', version); fclose(fid); pause(3); end
     function n = asked(), n = count(string(fileread(standinLog)), 'image version asked'); end
     function n = contacts(), n = count(string(fileread(standinLog)), 'somebody new talks to the radio'); end
     function check(what, ok), if ok, fprintf('ok    %s\n', what); else, bad = bad + 1; fprintf('FAIL  %s\n', what); end, end
