@@ -14,6 +14,7 @@ r = usrptest.describeRadio(found, text);
 r.shown = r.serial; if isempty(r.serial), r.shown = 'not readable'; end      % for people
 r.serial = found.Key;                                                        % for the program
 r.where = r.address; if r.usb > 0, r.where = sprintf('USB %d', r.usb); elseif isempty(r.where), r.where = 'USB'; end
+if isB2, r.rxChannels = min(r.rxChannels, can.channelsB210); r.txChannels = min(r.txChannels, can.channelsB210); end
 r.usable = false; r.connected = true; r.bestRate = NaN; r.bandwidth = 0; r.verdict = '';
 r.gbps = usrptest.linkSpeed(windows.adapters, r.address);
 if isB2, opens = can.B210; addOn = can.forB210; else, opens = can.X310; addOn = can.for2955; end
@@ -34,6 +35,7 @@ elseif is2955 && r.cards < 2
 elseif contains(state,'success')
     r.usable = true; log.testing = union(log.testing, {r.serial});
     log.add(r.serial, 'Connection', 0, 'PASS', value);
+    if strcmp(r.platform,'B210') && r.rxChannels < 2, log.add(r.serial, 'Connection', 0, 'INFO', 'only side A (channel 1) is tested', 'channelsB210 is 1 in usrp_test_settings.m, so side B stays untested.'); end
 elseif contains(state,'compatible')
     log.add(r.serial, 'Connection', 0, 'FAIL', value, usrptest.b210FirmwareAdvice);
 else

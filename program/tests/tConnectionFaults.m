@@ -1,6 +1,24 @@
 classdef tConnectionFaults < BenchTest
     % Radios that are missing, blocked or misconfigured.
     methods (Test)
+        function a2955ThatDeliversNoBurstsIsReadContinuously(tc)
+            % nobody has tried bursts with a real 2955 yet; a continuous stream is known to work
+            r = tc.bench('no_bursts');
+            tc.passes(r, {tc.B1, tc.R1}); tc.verifyEqual(r.overall, 'PASS', r.text);
+            for test = {'Receive','Signal strength','Direction finding'}, tc.verifyEqual(tc.status(r, tc.R1, test{1}), 'PASS', test{1}); end
+            tc.verifySubstring(tc.notes(r, tc.R1, 'INFO'), 'bandwidth was not measured');
+            tc.verifyLessThan(VirtualBench.current.Opened2955, 6, 'Every connection to a real 2955 takes 20 seconds.');
+        end
+        function onlySideAOfAB210CanBeTested(tc)
+            % side B has no antennas, and the settings say so: nobody may call it faulty
+            s = usrp_test_settings; s.waitForNext = 0; s.channelsB210 = 1; %#ok<STRNU>
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            [text, r] = evalc('run_usrp_test("virtual", Scenario="side_a_only", Folder=out, Show=false, Settings=s)');
+            tc.verifyEqual(r.overall, 'PASS', text); tc.passes(r, {tc.B1, tc.R1});
+            tc.verifyFalse(any(strcmp({r.entries.radio}, tc.B1) & [r.entries.channel] == 2));
+            tc.verifySubstring(tc.notes(r, tc.B1, 'INFO'), 'side A');
+            r = tc.bench('side_a_only'); tc.verifyEqual(tc.status(r, tc.B1, 'Transmit', 2), 'FAIL', 'Without the setting it has to be noticed.');
+        end
         function noRadiosIsAFailureNotAPass(tc)
             r = tc.bench('no_radios');
             tc.verifyEqual(r.overall, 'FAIL'); tc.verifyEmpty(r.radios); tc.verifyEqual(r.exitCode, 1);

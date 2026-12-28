@@ -4,7 +4,8 @@ function can = checkComputer(log, settings)
 %   can.release2955 whether it is the release that a 2955 may be opened with.
 forB210 = 'Communications Toolbox Support Package for USRP Radio';
 for2955 = 'Wireless Testbench Support Package for NI USRP Radios';
-can = struct('B210',false,'X310',false,'any',false,'release',settings.release,'release2955',strcmp(settings.release,'R2026a'),'forB210',forB210,'for2955',for2955,'installed',{{}});
+can = struct('B210',false,'X310',false,'any',false,'release',settings.release,'release2955',strcmp(settings.release,'R2026a'),'forB210',forB210,'for2955',for2955,'installed',{{}},'channelsB210',2);
+if isfield(settings, 'channelsB210'), can.channelsB210 = settings.channelsB210; end
 log.computer.MATLAB = ['R' version('-release')];
 log.computer.System = computer('arch');
 if isMATLABReleaseOlderThan('R2026a')

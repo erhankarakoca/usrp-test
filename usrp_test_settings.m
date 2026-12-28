@@ -13,6 +13,10 @@ s.expected2955 = [];
 % connected at a time.
 s.address2955 = "192.168.10.2";
 
+% Channels of a B210 to test. 2 needs an antenna on all four ports of every B210.
+% 1 tests only side A (TX/RX and RX2 of RF A), if side B has no antennas.
+s.channelsB210 = 2;
+
 % Minutes to wait for the next radio after a test. 0 ends right away.
 s.waitForNext = 15;
 

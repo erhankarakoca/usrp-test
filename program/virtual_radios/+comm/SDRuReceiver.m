@@ -84,6 +84,7 @@ classdef SDRuReceiver < matlab.System
                 error('VirtualBench:crash', 'RfnocError: OpTimeout: Control operations timed out waiting for ACK');
             end
             passHiccup(b, obj.Radio, obj.Calls); lateCommand(b, obj.Radio);
+            if obj.EnableBurstMode && r.NoBursts, error('VirtualBench:late', 'ErrLateCommand - A stream command was issued in the past'); end
             if fs > r.FailsAbove, error('VirtualBench:fast', 'RfnocError: OpTimeout: Control operations timed out waiting for ACK'); end
             tooFast = fs*n > r.LinkRate; air = obj.Air;
             if obj.EnableBurstMode
@@ -98,6 +99,7 @@ classdef SDRuReceiver < matlab.System
                 obj.Air = air;
             else
                 overrun = uint32(tooFast); obj.Air = b.snapshot(fs); obj.Done = 0;   % a steady stream is one frame late
+                if r.NoBursts, pause(N/fs); end                 % in real time
             end
             fc = obj.CenterFrequency.*ones(1,n); g = obj.Gain.*ones(1,n);
             for k = 1:n, y(:,k) = b.receive(obj.Radio, ch(k), fc(k), g(k), fs, N, obj.Time, air, obj.Done); end

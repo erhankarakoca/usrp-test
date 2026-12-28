@@ -24,6 +24,7 @@ classdef Bench < handle
         rx                          % one open Receiver per radio, or empty
         broken                      % radios that failed while receiving
         badSender                   % radios that failed while sending the wideband signal
+        noBursts                    % 2955s that could only be read as a continuous stream
         noise                       % noise check per radio
         air                         % public signals heard by radios that no other radio sends to
         rxSteps, txSteps            % gain step results
@@ -38,7 +39,7 @@ classdef Bench < handle
             if nargin < 4, focus = [radios.usable]; end
             b.focus = focus & [radios.usable];
             n = numel(radios);
-            b.rx = cell(1,n); b.broken = false(1,n); b.badSender = false(1,n); b.noise = cell(1,n); b.air = cell(1,n);
+            b.rx = cell(1,n); b.broken = false(1,n); b.badSender = false(1,n); b.noBursts = false(1,n); b.noise = cell(1,n); b.air = cell(1,n);
             b.rxSteps = cell(1,n); b.txSteps = cell(n,2); b.ppm = zeros(1,n);
             b.tone = usrptest.makeTone(b.Rate, b.ToneAt, usrptest.Transmitter.Amplitude);
         end
@@ -87,7 +88,7 @@ classdef Bench < handle
 
         function closeReceiver(b, k)
             if isempty(b.rx{k}), return; end
-            b.rx{k}.close();
+            b.rx{k}.close(); b.noBursts(k) = b.noBursts(k) || b.rx{k}.noBursts;
             for e = b.rx{k}.errors, b.log.keep([b.radios(k).serial ': driver error while receiving'], e{1}); end
             b.rx{k} = [];
         end
@@ -655,7 +656,11 @@ classdef Bench < handle
         % ================= bandwidth =================
         function bandwidths(b)
             for k = find(b.focus & ~b.broken)
-                name = b.radios(k).serial; b.log.say(sprintf('%s tries higher and higher sample rates', b.log.label(k, b.radios)));
+                name = b.radios(k).serial;
+                if b.noBursts(k)
+                    b.log.add(name, 'Bandwidth', 0, 'INFO', 'the bandwidth was not measured', 'MATLAB can read this radio only as a continuous stream, not in bursts. Direction finding works that way.'); continue
+                end
+                b.log.say(sprintf('%s tries higher and higher sample rates', b.log.label(k, b.radios)));
                 is2955 = b.radios(k).isTwinRX; rates = [10 20 40]*1e6; if is2955, rates = [10 25 50 100]*1e6; end
                 if is2955 && b.radios(k).gbps <= 1, rates = [10 25]*1e6; end      % more does not fit through the cable
                 best = 0; width = ''; b.radios(k).bandwidth = 0;
@@ -699,7 +704,7 @@ classdef Bench < handle
                 hint = 'Plug it straight into a USB 3 port of the computer (often blue), without a hub, and use a USB 3 cable.';
                 if b.radios(k).usb == 2, hint = ['It is connected at USB 2 speed. ' hint]; end
             else
-                hint = 'Connect the radio straight to a network port of the computer that is used for nothing else, close other programs, and leave the Windows settings of the network card as they are.';
+                hint = 'Connect the radio straight to a network port of the computer that is used for nothing else, close other programs, and leave the Windows settings of the network card as they are. If that does not help, try another network port or a Gigabit USB network adapter: some network drivers lose data.';
             end
         end
 

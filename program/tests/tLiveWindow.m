@@ -29,6 +29,10 @@ classdef tLiveWindow < BenchTest
             tc.verifyEqual(live.shown{end}.phase, 'done');
             tc.verifyTrue(endsWith(r.report, live.shown{end}.report));
         end
+        function personIsRemindedOfTheAntennasBeforeTheTest(tc)
+            [~, live] = tc.watch('typical', 0); first = find(cellfun(@(d) strcmp(d.phase,'test'), live.shown), 1);
+            tc.verifySubstring(strjoin(cellfun(@(d) d.detail, live.shown(1:first), 'UniformOutput', false)), 'antenna');
+        end
         function personLearnsWhatElseMattersWhileTheTestWaits(tc)
             [~, live] = tc.watch('typical', 0.02); d = live.first('wait');
             tc.verifySubstring(d.detail, 'restart the network card');        % it often misses a radio that was only just connected

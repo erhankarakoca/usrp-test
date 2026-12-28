@@ -84,6 +84,10 @@ classdef VirtualBench < handle
                 case 'firmware_fixed'                          % somebody loads the right image and restarts the radio
                     r = r([1 3]); r(2).Status = 'Not compatible';
                     b.Plan = {@() b.plug(2,false), @() 0, @() b.renew(2)};
+                case 'no_bursts',     r = r([1 3]); r(2).NoBursts = true;                    % this 2955 only delivers a continuous stream
+                case 'side_a_only',   r = r([1 3]); r(1).NoAntenna = 2;                    % side B of the B210 has no antennas
+                case 'lent_out'                                % another program takes the B210, which has a loose antenna, and gives it back
+                    r = r([1 3]); r(1).NoAntenna = 2; b.Plan = {@() b.lend(1,true), @() 0, @() 0, @() 0, @() b.lend(1,false)};
                 case 'lost_reply'                              % one search misses a radio that is still there
                     r = r([1 3]); r(2).NoAntenna = 2; b.Plan = {@() b.hide(2)};
                 case {'weak_air_1','weak_air_2','weak_air_3'}  % public signals just above the noise, uneven between inputs
@@ -184,6 +188,7 @@ classdef VirtualBench < handle
         function plug(b, k, in), b.Radios(k).Plugged = in; end
         function renew(b, k), b.Radios(k).Status = 'Success'; b.Radios(k).Plugged = true; b.Radios(k).Fresh = true; end
         function hide(b, k), b.Radios(k).Hidden = 1; end
+        function lend(b, k, away), b.Radios(k).Elsewhere = away; end
         function weaken(b, seed), for i = 1:numel(b.Public), b.Public(i).dBm = b.Public(i).dBm - 27; end, b.AirSpread = 8; b.AirSeed = seed; end
         function repair(b, k), b.Radios(k).NoAntenna = []; b.Radios(k).Plugged = true; end
         function swap(b, out, in), b.plug(out, false); b.repair(in); end
@@ -424,7 +429,7 @@ end
 function r = radio(platform, address, serial, place, ppm)
 r = struct('Platform',platform,'Address',address,'Serial',serial,'Status','Success','Place',place,'Ppm',ppm, ...
     'Usb',3,'LinkRate',61.44e6,'RxDead',[],'TxDead',[],'NoAntenna',[],'Silent',false,'GainStuck',false,'HalfBand',false,'CrashOnAir',false,'FadeOnceAt',NaN,'TxCrashAt',NaN,'TxCut',[],'HiccupAt',NaN,'FailsAbove',Inf, ...
-    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','','ConnectFails',0,'ConnectError','RfnocError: Timed out getting recv buff for management transaction','ConnectTime',0,'LateCommands',0,'PhaseDrift',0,'Cards',2);
+    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','','ConnectFails',0,'ConnectError','RfnocError: Timed out getting recv buff for management transaction','ConnectTime',0,'LateCommands',0,'PhaseDrift',0,'Cards',2,'NoBursts',false);
 if strcmp(platform,'X310'), r.TxDead = [1 2]; r.Usb = 0; r.LinkRate = 25e6; end   % 1 Gigabit link
 end
 

@@ -8,8 +8,5 @@ f.adapters = usrptest.parseAdapters(usrptest.askWindows(['Get-NetIPAddress -Addr
     '$m = (Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex $i).NlMtu; ' ...
     '$s = (Get-NetAdapter -InterfaceIndex $i -ErrorAction SilentlyContinue).LinkSpeed; ' ...
     '''{0}|{1}|{2}|{3}'' -f $_.IPAddress, $m, $s, $_.InterfaceAlias }']));
-% 2500 is the USB vendor number of Ettus Research, 3923 the one of NI
-f.usb = usrptest.askWindows(['Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match ''VID_2500|VID_3923'' } | ' ...
-    'ForEach-Object { ''{0}|{1}|{2}'' -f $_.InstanceId, $_.Status, $_.FriendlyName }']);
-[~, t] = system('ping -n 1 -w 1000 192.168.10.2'); f.answers2955 = contains(t, 'TTL=');      % the same in every language
+f.usb = usrptest.usbDevices; f.answers2955 = usrptest.answersPing('192.168.10.2');
 end

@@ -6,6 +6,7 @@ classdef Receiver < handle
     properties (SetAccess = private)
         radio, rate, channels, gain, frequency
         errors = {}                             % driver errors, also the forgiven ones
+        noBursts = false                        % this 2955 is read as a continuous stream, because bursts failed
     end
     properties
         patience = 5                            % seconds without any data before the radio counts as silent
@@ -14,6 +15,9 @@ classdef Receiver < handle
     end
     properties (Access = private)
         dev, skip, steady, usualGain, connected = false
+        opened = false                          % was connected at least once, so nothing is wrong with its image
+        refused = false                         % an unknown error while connecting: nobody knows what the radio is doing
+        late = 0                                % late commands in a row
     end
     methods
         function obj = Receiver(radio, rate, channels, frequency, varargin)
@@ -66,7 +70,7 @@ classdef Receiver < handle
             % one frame as it comes, one column per channel; empty when the radio has no data yet
             [x, n, lost] = obj.ask();
             lost = lost > 0;
-            if n < size(x,1), x = []; else, x = double(x(obj.skip+1:end,:)); end
+            if n < size(x,1), x = []; else, x = double(x(obj.skip+1:end,:)); obj.late = 0; end
         end
 
         function [x, n, lost] = ask(obj)
@@ -75,12 +79,15 @@ classdef Receiver < handle
             % forgiven: after any other one nobody knows what the radio is doing.
             for attempt = 1:5
                 if ~obj.connected, obj.before(); end
-                try [x, n, lost] = step(obj.dev); obj.connected = true; return
+                try [x, n, lost] = step(obj.dev); obj.connected = true; obj.opened = true; return
                 catch e
-                    late = contains(e.message, {'LateCommand','issued in the past'});
-                    if ~obj.radio.isTwinRX || attempt == 5 || ~late && ~contains(e.message, 'management transaction'), rethrow(e); end
-                    obj.errors{end+1} = e;
-                    if ~late || attempt > 1, obj.let(); end
+                    isLate = contains(e.message, {'LateCommand','issued in the past'});
+                    known = isLate || contains(e.message, 'management transaction');
+                    obj.refused = ~obj.connected && ~known && ~contains(e.message, 'burst');
+                    if ~obj.radio.isTwinRX || attempt == 5 || ~known, rethrow(e); end
+                    obj.errors{end+1} = e; obj.late = obj.late + isLate;
+                    if obj.late >= 3 && obj.dev.EnableBurstMode, error('usrptest:noBursts', 'The radio delivers no bursts.'); end
+                    if ~isLate || attempt > 1, obj.let(); end
                     pause(obj.rest);
                 end
             end
@@ -91,17 +98,22 @@ classdef Receiver < handle
         function x = capture(obj)
             % one complete, gap-free frame; a single driver error is forgiven by
             % reconnecting, but not if a 2955 could not be connected at all
-            try
-                x = obj.frame();
-            catch e
-                if obj.radio.isTwinRX && ~obj.connected, rethrow(e); end
-                obj.errors{end+1} = e;
-                obj.let();
-                x = obj.frame();
+            for attempt = 1:3
+                try x = obj.frame(); return
+                catch e
+                    hopeless = obj.radio.isTwinRX && (obj.refused || ~obj.opened) || startsWith(e.identifier, {'usrptest:gone','usrptest:otherRadio'});
+                    if hopeless || attempt == 3 || attempt == 2 && ~obj.radio.isTwinRX, rethrow(e); end
+                    obj.errors{end+1} = e; obj.let();
+                    % A continuous stream is known to work with a 2955, so that is the last resort.
+                    if obj.radio.isTwinRX && obj.dev.EnableBurstMode && (attempt == 2 || strcmp(e.identifier, 'usrptest:noBursts'))
+                        obj.dev.EnableBurstMode = false; obj.noBursts = true;
+                    end
+                end
             end
         end
 
         function x = frame(obj)
+            if obj.noBursts, obj.flush(); end
             for attempt = 1:8
                 [x, lost] = obj.next();
                 if ~lost, return; end
@@ -121,6 +133,14 @@ classdef Receiver < handle
                     error('usrptest:noSamples', 'The radio was opened but delivered no usable samples.');
                 end
                 pause(0.001);
+            end
+        end
+
+        function flush(obj)
+            % A continuous stream first hands over what has piled up since the last
+            % call. New samples take as long to arrive as they last.
+            for i = 1:20
+                clock = tic; obj.next(); if toc(clock) > 0.5*obj.dev.SamplesPerFrame/obj.rate, return; end
             end
         end
 

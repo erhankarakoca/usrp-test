@@ -65,7 +65,7 @@ try
     log.heading('Computer', 0);
     can = usrptest.checkComputer(log, settings);
     if can.any
-        log.state('search', 'Looking for radios', 'This can take a minute.');
+        log.state('search', 'Looking for radios', 'This can take a minute. Every port needs an antenna, and an RF switch has to be set to the antennas.');
         log.heading('Looking for radios (this can take a minute)', 1);
         usrptest.findRadios(log, can, settings);
         danger = testRound(log, settings, true(1, numel(log.radios)));
@@ -106,7 +106,7 @@ elseif ~isempty(log.halt)
     log.state('stopped', 'Do not connect another 2955', log.halt);
 else
     [~, head] = log.summary(); bye = 'You can close both windows. The report stays in the "results" folder.';
-    if madeWay, bye = 'You opened another MATLAB window, so this test has ended and leaves the radios to it. To test more radios, close that window and start this test again.'; fprintf('\n%s\n', bye); end
+    if madeWay, bye = 'Another program is about to use the radios, so this test has ended. To test more radios, close that program and start this test again.'; fprintf('\n%s\n', bye); end
     log.state('done', ['Finished. ' head], bye);
 end
 r = struct('overall',log.overall, 'exitCode',find(strcmp(log.overall, {'PASS','FAIL','INCOMPLETE'})) - 1, ...

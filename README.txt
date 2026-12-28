@@ -21,9 +21,14 @@ with the same address cannot be told apart.
 
 To test several 2955s: wait until the window says "Ready for the next radio",
 then move the network cable to the next 2955. Its test starts by itself after
-about a minute. Leave the cable where it is while a test is running. The
-same works for a B210 that you plug in later. All radios of one run end up in
-one report. Close the black window when you are done.
+about a minute. If nothing happens within 2 minutes, restart the network card
+(see "If something goes wrong"). Leave the cable where it is while a test is
+running. The same works for a B210 that you plug in later. All radios of one run
+end up in one report. Close the black window when you are done.
+
+Close it also before you use the radios in another program. If you open another
+MATLAB window while the test waits for the next radio, the test ends by itself,
+so that it does not get in the way.
 
 To test a radio again that did not pass or that got a warning, unplug it. Wait
 until the window says "not connected now", then connect it again.
@@ -46,6 +51,8 @@ BEFORE THE FIRST RUN (Windows)
 4. Put an antenna on every port.
      B210       4 ports: TX/RX and RX2, on side A and side B (2.4 GHz)
      USRP-2955  all 4 receive inputs
+   A port without an antenna looks like a broken channel. If side B of your
+   B210s has no antennas, set channelsB210 to 1 in usrp_test_settings.m.
    Place the radios 0.5 to 5 metres apart.
    Do not connect a transmitter to a receiver with a bare cable.
    If an RF switch sits in front of the 2955, set it to the antennas, and give
@@ -97,6 +104,9 @@ THE FIRST RUN, STEP BY STEP
 
 WHAT THE TEST DOES
 ------------------
+A run takes roughly 5 minutes, more with several radios. MATLAB needs up to a
+minute to start, and connecting to a 2955 takes about 20 seconds each time.
+
 - The B210s send a weak test signal between 2.40 and 2.48 GHz, at far below
   a milliwatt. Make sure you may transmit there where you are.
 - The USRP-2955 can only receive. With a B210 connected it is tested with the
@@ -134,8 +144,8 @@ IF SOMETHING GOES WRONG
 -----------------------
 The window and the report say what to check. The most common problems:
 - 2955 not found after it was switched on or after the cable was moved: wait 1
-  minute. If it still does not appear, restart the network adapter: Control
-  Panel > Network Connections > right-click it > Disable, then Enable.
+  minute. If it still does not appear, restart the network card: Control Panel >
+  Network Connections > right-click it > Disable, then Enable.
 - 2955 not found at all: check that the adapter has the address 192.168.10.1.
   Close other MATLAB windows, GNU Radio and LabVIEW: MATLAB does not see a
   radio that another program is using. Switch off any VPN and allow MATLAB in

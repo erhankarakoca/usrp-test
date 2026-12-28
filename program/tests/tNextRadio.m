@@ -2,6 +2,14 @@ classdef tNextRadio < BenchTest
     % All 2955s share the address 192.168.10.2, so they are tested one after
     % another: the person moves the cable and the test goes on by itself.
     properties (Constant), Wait = 0.03, end             % minutes until the tool stops waiting
+    methods
+        function [text, r, live] = follow(tc, scenario, wait, makeWay)
+            % like bench, but also returns what the live window showed
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; live = Recorder;
+            s = usrp_test_settings; s.waitForNext = wait; if nargin > 3, s.makeWay = makeWay; end %#ok<STRNU>
+            [text, r] = evalc('run_usrp_test("virtual", Scenario=scenario, Folder=out, Show=false, Settings=s, Live=live)');
+        end
+    end
     methods (Test)
         function next2955IsTestedAfterTheCableMoves(tc)
             r = tc.bench('typical', tc.Wait);
@@ -73,12 +81,25 @@ classdef tNextRadio < BenchTest
         end
         function testMakesWayForAnotherMatlabProgram(tc)
             % somebody opens another MATLAB program for the radios while the test waits for the next one
-            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; live = Recorder;
-            s = usrp_test_settings; s.waitForNext = 5; s.makeWay = @() true; %#ok<NASGU>
-            [text, r] = evalc('run_usrp_test("virtual", Scenario="typical", Folder=out, Show=false, Settings=s, Live=live)');
+            [text, r, live] = tc.follow('typical', 5, @() true);
             tc.verifyEqual({r.radios.serial}, {tc.B1, tc.R1}, 'It must not touch the radios any more.');
             tc.verifyEqual(r.overall, 'PASS', text); tc.verifyEqual(live.shown{end}.phase, 'done');
-            tc.verifySubstring(live.shown{end}.detail, 'another MATLAB');
+            tc.verifySubstring(live.shown{end}.detail, 'Another program');
+        end
+        function radioInUseByAnotherProgramIsNotAnUnpluggedRadio(tc)
+            % a program that was open already takes the B210 and gives it back; the B210 had not passed
+            [text, r, live] = tc.follow('lent_out', 5);
+            tc.verifyEqual(count(string(text), 'RESULT:'), 1, 'The test must not take the radio back.');
+            tc.verifyEqual(live.shown{end}.phase, 'done'); tc.verifySubstring(live.shown{end}.detail, 'Another program');
+            tc.verifyTrue(live.shown{end}.radios(1).here, 'It is still connected.'); tc.verifyEqual(numel(r.radios), 2);
+        end
+        function radioThatOurOwnMatlabStillHoldsDoesNotEndTheTest(tc)
+            % never found since the test ended: maybe this MATLAB has not let go of it yet
+            VirtualBench.current(VirtualBench('used_elsewhere')); log = usrptest.Results('virtual');
+            log.radios = struct('serial',{tc.B1,tc.R1}, 'address',{'','192.168.10.2'}, 'connected',true);
+            s = struct('waitForNext',0.01, 'lookEvery',0.02); %#ok<NASGU>
+            [~, fresh, ~, madeWay] = evalc('usrptest.waitForRadio(log, s)');
+            tc.verifyEmpty(fresh); tc.verifyFalse(madeWay); tc.verifyFalse(log.radios(2).connected);
         end
         function earlierProgramErrorDoesNotStayInTheReport(tc)
             VirtualBench.current(VirtualBench('one_b210')); log = usrptest.Results('virtual'); s = usrp_test_settings; s.release = 'R2026a'; %#ok<STRNU>
