@@ -12,7 +12,7 @@ change = {'PATH', strjoin({fullfile(home,'lib'), fullfile(home,'bin'), getenv('P
 images = dir(fullfile(root, 'uhdimage.instrset', 'uhd-images_*'));       % a B210 gets its firmware from there
 if ~isempty(images), change(2,:) = {'UHD_IMAGES_DIR', fullfile(images(1).folder, images(1).name)}; end
 for k = 1:size(change,1)
-    back(k) = onCleanup(restore(change{k,1})); setenv(change{k,:}); %#ok<NASGU,AGROW>
+    back(k) = onCleanup(restore(change{k,1})); setenv(change{k,:}); %#ok<AGROW>
 end
 [~, text] = system(sprintf('"%s" --args "%s" 2>&1', program, device));
 end

@@ -71,10 +71,13 @@ the test it reads the image again and tells you if it has changed.
 
 If a 2955 has another image:
 1. Do not open that radio in MATLAB, not even to look at it.
-2. Does somebody still need the image that is on it? Ask first.
-3. Have the R2026a image (39.2) written to it with the tool that your lab uses
+2. Check it a second time with your lab's own radio check. If that one finds
+   39.2, do NOT write anything: this test has misread the radio, and the
+   _log.txt file in the "results" folder shows what it has read.
+3. Does somebody still need the image that is on it? Ask first.
+4. Have the R2026a image (39.2) written to it with the tool that your lab uses
    for this. NEVER switch the radio off or unplug it while it is being written.
-4. Switch the radio off, wait 10 seconds, switch it on and wait 1 minute. Then
+5. Switch the radio off, wait 10 seconds, switch it on and wait 1 minute. Then
    run this test again.
 
 With R2026b the test works for B210s, but it does not open a 2955. If both

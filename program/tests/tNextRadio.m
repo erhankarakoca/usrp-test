@@ -72,7 +72,7 @@ classdef tNextRadio < BenchTest
             tc.verifyEmpty(fresh); tc.verifyLessThan(toc(clock), 5);
         end
         function earlierProgramErrorDoesNotStayInTheReport(tc)
-            VirtualBench.current(VirtualBench('one_b210')); log = usrptest.Results('virtual'); s = usrp_test_settings; %#ok<NASGU>
+            VirtualBench.current(VirtualBench('one_b210')); log = usrptest.Results('virtual'); s = usrp_test_settings; s.release = 'R2026a'; %#ok<STRNU>
             [~, can] = evalc('usrptest.checkComputer(log, s)');
             evalc('log.add('''', ''Test program'', 0, ''FAIL'', ''The test stopped early'')');
             [~, here] = evalc('usrptest.uniqueRadios(findsdru)');

@@ -50,6 +50,14 @@ classdef tDirectionFinding < BenchTest
             r = tc.bench('slow_network'); tc.passes(r, {tc.B1,tc.R1});
             tc.verifyEqual(tc.status(r,tc.R1,tc.DF), 'PASS');
         end
+        function lostFramesAreCountedAndTimed(tc)
+            % a stream that takes too long has lost data, even if the driver does not say so
+            judge = @(bad, seconds) usrptest.judgeFrames(bad, 500, seconds, 2);
+            tc.verifyEqual(judge(0, 2.0), 'PASS'); tc.verifyEqual(judge(24, 2.2), 'PASS');
+            tc.verifyEqual(judge(25, 2.0), 'FAIL'); tc.verifyEqual(judge(0, 3.1), 'FAIL');
+            tc.verifyEqual(judge(0, NaN), 'PASS', 'Simulated radios do not run in real time.');
+            [~, value] = judge(0, 5); for want = {'500 of 500 frames','5.0 s','2.0 s'}, tc.verifySubstring(value, want{1}); end
+        end
         function phaseIsFoundInNoise(tc)
             s = RandStream('twister','Seed',3); n = (0:3999).'; tone = exp(2i*pi*0.01*n); want = [0 40 -100 170];
             x = 0.01*tone.*exp(1i*deg2rad(want)) + 0.01*complex(randn(s,4000,4), randn(s,4000,4));

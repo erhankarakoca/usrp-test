@@ -602,13 +602,16 @@ classdef Bench < handle
             for k = find(b.focus & ~b.broken & [b.radios.isTwinRX])
                 name = b.radios(k).serial; test = 'Direction finding'; count = 500; size1 = 4000;
                 b.log.say(sprintf('%s receives on all inputs as for direction finding', b.log.label(k, b.radios)));
-                [t, c] = b.pickSender(k); tx = [];
+                [t, c] = b.pickSender(k); tx = []; why = 'That needs the test signal of a B210. Connect one, and this radio is tested again.';
+                x = complex(zeros(size1, 4, count, 'single'));      % before the stream starts, because it takes time
                 if t > 0
                     L = b.links([b.links.heard] & [b.links.rx] == k & [b.links.tx] == t & [b.links.txCh] == c);
                     try
                         tx = usrptest.Transmitter(b.radios(t), b.Rate, b.f0, 1:b.radios(t).txChannels, b.settings);
                         tx.start(c, b.tone, max([L.txGain]), true, 0);
-                    catch e, b.log.keep([b.radios(t).serial ': sending for the direction finding test'], e); b.closeTransmitter(tx, t); tx = []; end
+                    catch e, b.log.keep([b.radios(t).serial ': sending for the direction finding test'], e); b.closeTransmitter(tx, t); tx = [];
+                        why = ['The B210 ' b.radios(t).serial ' could not send the test signal for it. Test again.'];
+                    end
                 end
                 try
                     b.rx{k} = b.receiver(k, b.Rate, 1:4, b.f0, struct('Samples',size1, 'Steady',true));
@@ -618,21 +621,23 @@ classdef Bench < handle
                     while ~ready && toc(clock) <= b.settings.startWait
                         [~, clear] = usrptest.measurePhase(b.rx{k}.next()); ready = all(clear);
                     end
-                    x = zeros(size1, 4, count, 'single'); bad = 0; whole = false(1,count);
+                    bad = 0; whole = false(1,count); clock = tic;
                     for i = 1:count
                         [y, lost] = b.rx{k}.next(); bad = bad + lost; x(:,:,i) = y; whole(i) = ~lost;
                     end
-                    value = sprintf('4 inputs at 1 MS/s, %d of %d frames complete', count - bad, count);
+                    seconds = toc(clock); if strcmp(b.log.mode, 'virtual'), seconds = NaN; end
+                    b.log.keep([name ': direction finding'], sprintf('%d frames in %.2f s, %d incomplete', count, seconds, bad));
+                    [status, value] = usrptest.judgeFrames(bad, count, seconds, count*size1/b.Rate);
                     dead = find(~any(any(x, 1), 3));
                     if ~isempty(dead)
                         b.log.add(name, test, 0, 'FAIL', value, sprintf('Input %s delivers only zeros.', strjoin(compose('%d', dead), ' and ')));
-                    elseif bad >= 0.05*count
+                    elseif strcmp(status, 'FAIL')
                         b.log.add(name, test, 0, 'FAIL', value, ['The network connection loses data. ' b.linkHint(k)]);
                     else
                         b.log.add(name, test, 0, 'PASS', value);
                     end
                     if isempty(tx)
-                        b.log.add(name, test, 0, 'INFO', 'the phase between the inputs was not checked', 'That needs the test signal of a B210. Connect one, and this radio is tested again.');
+                        b.log.add(name, test, 0, 'INFO', 'the phase between the inputs was not checked', why);
                     elseif any(whole)
                         phase = nan(count, 4); clear = false(count, 4);
                         for i = find(whole), [phase(i,:), clear(i,:)] = usrptest.measurePhase(double(x(:,:,i))); end

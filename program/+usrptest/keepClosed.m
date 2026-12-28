@@ -13,6 +13,6 @@ elseif isempty(r.fpga)
 elseif ~strcmp(r.fpga, image) || ~strcmp(r.build, build)
     has = r.fpga; if ~isempty(r.build), has = [has ' (' r.build ')']; end
     t = sprintf(['It has the FPGA image %s, and this test needs %s (%s), which comes with MATLAB R2026a. MATLAB would replace the image, so the radio ' ...
-        'was not opened. Do not open it in MATLAB either. README.txt says what to do.'], has, image, build);
+        'was not opened. Do not open it in MATLAB either. Check it with your lab''s own radio check before anybody writes an image; README.txt says how to go on.'], has, image, build);
 end
 end

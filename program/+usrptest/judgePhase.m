@@ -22,6 +22,6 @@ elseif spread > 30
     status = 'WARN'; value = sprintf('the phase between the inputs wanders by %.0f degrees', spread);
     note = 'People or things that move near the antennas can cause this. Test again while nothing moves, and check the antenna cables.';
 else
-    status = 'PASS'; value = sprintf('the phase between the inputs holds still, within %.0f degrees', max(ceil(spread), 1));
+    status = 'PASS'; value = sprintf('the phase between the inputs holds still (less than %.0f degrees of movement)', max(floor(spread) + 1, 2));
 end
 end
