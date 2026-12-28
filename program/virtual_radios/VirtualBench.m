@@ -87,6 +87,8 @@ classdef VirtualBench < handle
                 case 'start_fails_silently', r = r([1 3]); r(1).SilentStarts = 1;          % R2026a sends in the background and does not say that it failed
                 case 'never_starts',  r = r([1 3]); r(1).SilentStarts = Inf;
                 case 'dies_while_sending_wide', r = r([1 3]); r(1).SilentWide = 1;
+                case 'must_send_first', r = r([1 3]); r(1).MustSendFirst = true;           % no transmission starts while its own receiver is open
+                case 'must_send_first_alone', r = r(1); r.MustSendFirst = true;
                 case 'probe_fails_once', r = r([1 3]); r(2).ProbeFailsAt = [1 3];          % reading the radio is sometimes not answered
                 case 'cable_pulled',  r = r([1 3]); r(2).PulledAt = 30;                    % somebody moves the cable in the middle of the test
                 case 'restless_people', r = r([1 3]); r(2).SoftGain = 0.7;                 % the level changes while the gain is stepped
@@ -293,6 +295,7 @@ classdef VirtualBench < handle
             % the driver says that it transmits, but nothing goes on air
             name = 'SilentStarts'; if rate > 2e6 && b.Radios(k).SilentWide > 0, name = 'SilentWide'; end
             yes = b.Radios(k).(name) > 0; b.Radios(k).(name) = max(b.Radios(k).(name) - 1, 0);
+            yes = yes || b.Radios(k).MustSendFirst && any([b.Open.radio] == k & strcmp({b.Open.role}, 'receive'));
         end
 
         function countStart(b, k, rate)
@@ -447,7 +450,7 @@ end
 function r = radio(platform, address, serial, place, ppm)
 r = struct('Platform',platform,'Address',address,'Serial',serial,'Status','Success','Place',place,'Ppm',ppm, ...
     'Usb',3,'LinkRate',61.44e6,'RxDead',[],'TxDead',[],'NoAntenna',[],'Silent',false,'GainStuck',false,'HalfBand',false,'CrashOnAir',false,'FadeOnceAt',NaN,'TxCrashAt',NaN,'TxCut',[],'HiccupAt',NaN,'FailsAbove',Inf, ...
-    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','','ConnectFails',0,'ConnectError','RfnocError: Timed out getting recv buff for management transaction','ConnectTime',0,'LateCommands',0,'PhaseDrift',0,'Cards',2,'NoBursts',false,'SilentStarts',0,'SilentWide',0,'ProbeFailsAt',[],'PulledAt',NaN,'SoftGain',1);
+    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','','ConnectFails',0,'ConnectError','RfnocError: Timed out getting recv buff for management transaction','ConnectTime',0,'LateCommands',0,'PhaseDrift',0,'Cards',2,'NoBursts',false,'SilentStarts',0,'SilentWide',0,'MustSendFirst',false,'ProbeFailsAt',[],'PulledAt',NaN,'SoftGain',1);
 if strcmp(platform,'X310'), r.TxDead = [1 2]; r.Usb = 0; r.LinkRate = 25e6; end   % 1 Gigabit link
 end
 

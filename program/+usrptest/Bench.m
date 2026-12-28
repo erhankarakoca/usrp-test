@@ -25,6 +25,7 @@ classdef Bench < handle
         broken                      % radios that failed while receiving
         badSender                   % radios that failed while sending the wideband signal
         noBursts                    % 2955s that could only be read as a continuous stream
+        sendsFirst                  % B210s that do not start to send while their own receiver is open
         noise                       % noise check per radio
         air                         % public signals heard by radios that no other radio sends to
         rxSteps, txSteps            % gain step results
@@ -39,7 +40,7 @@ classdef Bench < handle
             if nargin < 4, focus = [radios.usable]; end
             b.focus = focus & [radios.usable];
             n = numel(radios);
-            b.rx = cell(1,n); b.broken = false(1,n); b.badSender = false(1,n); b.noBursts = false(1,n); b.noise = cell(1,n); b.air = cell(1,n);
+            b.rx = cell(1,n); b.broken = false(1,n); b.badSender = false(1,n); b.noBursts = false(1,n); b.sendsFirst = false(1,n); b.noise = cell(1,n); b.air = cell(1,n);
             b.rxSteps = cell(1,n); b.txSteps = cell(n,2); b.ppm = zeros(1,n);
             b.tone = usrptest.makeTone(b.Rate, b.ToneAt, usrptest.Transmitter.Amplitude);
         end
@@ -214,8 +215,7 @@ classdef Bench < handle
             for k = b.open(), b.rx{k}.resetGain(); end
             waiting = b.open(); used = 0; top = b.settings.maxTransmitGain;
             for g = unique(max(top - [20 10 0], 0))
-                b.silence(tx, t); tx.start(c, b.tone, g, true, b.aside(t, b.open())); used = g;
-                b.waitOnAir(tx, b.open());                          % whoever hears it first proves that it is on air
+                b.silence(tx, t); b.sendTone(tx, t, c, g, true, b.open()); used = g;
                 for k = waiting, b.listen(t, c, k, g); end
                 deaf = arrayfun(@(k) ~any(b.of(t,c,k,'heard')), waiting);
                 waiting = intersect(waiting(deaf), b.open());
@@ -228,6 +228,24 @@ classdef Bench < handle
             if b.focus(t), b.stepTransmitter(tx, t, c, used); end
             tx.stop();
             b.listenAfterwards(t, c);
+        end
+
+        function sendTone(b, tx, t, c, gain, fresh, list)
+            % Start the test tone and wait until somebody hears it. The example of MathWorks
+            % starts the transmitter before the receiver of the same radio. If the other
+            % order does not work, do it like that from now on.
+            while true
+                first = b.sendsFirst(t) && ~isempty(b.rx{t});
+                try
+                    if first, was = b.rx{t}.gain; b.closeReceiver(t); end
+                    tx.start(c, b.tone, gain, fresh || first, max(b.aside(t, list), first*b.settings.setupTime));
+                    if first, b.rx{t} = b.receiver(t, b.Rate, 1:b.radios(t).rxChannels, b.f0); b.rx{t}.setGain(was); end
+                    b.waitOnAir(tx, list); return
+                catch e
+                    if first || ~strcmp(e.identifier, 'usrptest:notOnAir') || isempty(b.rx{t}), rethrow(e); end
+                    b.log.keep([b.radios(t).serial ': sending while its own receiver is open'], e); b.sendsFirst(t) = true;
+                end
+            end
         end
 
         function silence(b, tx, t)
@@ -246,7 +264,8 @@ classdef Bench < handle
         end
 
         function waitOnAir(b, tx, list)
-            % a transmission that nobody hears may have died, and then it gets one more chance
+            % Whoever hears it first proves that it is on air. A transmission that nobody
+            % hears may have died, and then it gets one more chance.
             for again = [true false]
                 if b.waitForTone(list, b.settings.startWait) || ~tx.revive(again), return; end
             end
@@ -335,13 +354,12 @@ classdef Bench < handle
                 for i = 1:numel(gains)
                     b.silence(tx, t);
                     try
-                        tx.start(c, b.tone, gains(i), fresh, b.aside(t, k));
+                        b.sendTone(tx, t, c, gains(i), fresh, k);
                     catch e
                         if fresh, rethrow(e); end                   % a fault of the transmitter
                         b.log.keep([b.radios(t).serial ': changing the gain without reconnecting'], e);
                         break
                     end
-                    b.waitOnAir(tx, k);
                     x = b.hear(k); if isempty(x), return; end
                     m = b.measure(x(:,L.rxCh)); if m.prominence >= 13, level(i) = m.level; end
                 end
@@ -737,11 +755,12 @@ classdef Bench < handle
             name = b.radios(k).serial; ok = false; m = []; why = ''; needed = rate <= b.settings.minimumRate; burst = burstOf(rate);
             for attempt = 1:3
                 tx = []; tones = []; r = []; t = b.pickSender(k); lost = false;
-                if t > 0 && attempt == 2, [tx, tones, t] = b.startSender(k, rate, numel(channels), needed); end
+                first = attempt == 2 || t == k && b.sendsFirst(k);          % the transmitter
+                if t > 0 && first, [tx, tones, t] = b.startSender(k, rate, numel(channels), needed); end
                 try
                     f = b.settings.wideFrequency; if t == 0, f = b.Quiet(1); end
                     r = b.receiver(k, rate, channels, f, burst);
-                    if attempt ~= 2
+                    if ~first
                         [~, lost] = readBurst(r, burst.Frames, 1);
                         if t > 0 && ~lost, [tx, tones, t] = b.startSender(k, rate, numel(channels), needed); end
                     end

@@ -56,6 +56,11 @@ classdef tRadioFaults < BenchTest
                 tc.verifySubstring(strjoin(r.results.details), 'started again');
             end
         end
+        function radioThatHasToSendFirstIsTestedThatWay(tc)
+            % the example of MathWorks starts the transmitter before the receiver of the same radio
+            r = tc.bench('must_send_first'); tc.passes(r, {tc.B1,tc.R1}); tc.verifyEqual(r.overall, 'PASS', r.text);
+            r = tc.bench('must_send_first_alone'); tc.passes(r, {tc.B1}); tc.verifyEqual(r.overall, 'PASS', r.text);
+        end
         function reasonIsShownIfATransmitterNeverStarts(tc)
             r = tc.bench('never_starts');
             tc.verifyEqual(tc.status(r,tc.B1,'Transmit'), 'FAIL'); tc.verifySubstring(tc.notes(r,tc.B1,'FAIL'), 'the USB transfer failed');

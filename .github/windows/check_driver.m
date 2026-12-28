@@ -30,6 +30,9 @@ for v = {'39.2','39.3','38.0','39.2 busy'}
     check('MATLAB did not try to open it', ~contains(details, {'createDriver','Could not create a UHD driver'}) && (isempty(r.radios) || ~any([r.radios.usable])));
     if ~opens, check('nobody even asked for its image', asked() == from); end
     if busy
+        here = usrptest.search(quiet); q = struct('serial','31ABC55','address',address);
+        check('a 2955 that another program uses still counts as connected', isempty(here) && usrptest.stillConnected(quiet, q, here));
+        q.address = '192.168.10.77'; check('... but not if nothing answers at its address', ~usrptest.stillConnected(quiet, q, here));
         check('the tool says that something answers there', contains(text, 'Something answers at 192.168.10.2') && contains(text, {'other MATLAB windows','R2026a'}));
         continue
     end
