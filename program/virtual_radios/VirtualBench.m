@@ -84,6 +84,13 @@ classdef VirtualBench < handle
                 case 'firmware_fixed'                          % somebody loads the right image and restarts the radio
                     r = r([1 3]); r(2).Status = 'Not compatible';
                     b.Plan = {@() b.plug(2,false), @() 0, @() b.renew(2)};
+                case 'start_fails_silently', r = r([1 3]); r(1).SilentStarts = 1;          % R2026a sends in the background and does not say that it failed
+                case 'never_starts',  r = r([1 3]); r(1).SilentStarts = Inf;
+                case 'dies_while_sending_wide', r = r([1 3]); r(1).SilentWide = 1;
+                case 'probe_fails_once', r = r([1 3]); r(2).ProbeFailsAt = [1 3];          % reading the radio is sometimes not answered
+                case 'cable_pulled',  r = r([1 3]); r(2).PulledAt = 30;                    % somebody moves the cable in the middle of the test
+                case 'restless_people', r = r([1 3]); r(2).SoftGain = 0.7;                 % the level changes while the gain is stepped
+                case 'b210_addon_only', r = r(1:2); b.CanOpen = {'B200','B210'};
                 case 'no_bursts',     r = r([1 3]); r(2).NoBursts = true;                    % this 2955 only delivers a continuous stream
                 case 'side_a_only',   r = r([1 3]); r(1).NoAntenna = 2;                    % side B of the B210 has no antennas
                 case 'lent_out'                                % another program takes the B210, which has a loose antenna, and gives it back
@@ -262,7 +269,11 @@ classdef VirtualBench < handle
         end
 
         function passHiccup(b, k, calls)
-            % a one-time driver error
+            % a one-time driver error, or a cable that is pulled for good
+            if calls >= b.Radios(k).PulledAt
+                b.Radios(k).PulledAt = NaN; b.plug(k, false); b.Used = false;
+                error('VirtualBench:gone', 'Could not execute UHD driver command: no response from the radio.');
+            end
             if calls >= b.Radios(k).HiccupAt || b.Radios(k).Upset
                 b.Radios(k).HiccupAt = NaN;
                 error('VirtualBench:hiccup', 'Could not execute UHD driver command: timeout while waiting for data.');
@@ -277,6 +288,12 @@ classdef VirtualBench < handle
         end
 
         function yes = losesBurst(b, k), yes = b.Radios(k).LoseBurst; b.Radios(k).LoseBurst = false; end
+
+        function yes = startsSilently(b, k, rate)
+            % the driver says that it transmits, but nothing goes on air
+            name = 'SilentStarts'; if rate > 2e6 && b.Radios(k).SilentWide > 0, name = 'SilentWide'; end
+            yes = b.Radios(k).(name) > 0; b.Radios(k).(name) = max(b.Radios(k).(name) - 1, 0);
+        end
 
         function countStart(b, k, rate)
             if b.Radios(k).TxHiccup, b.Radios(k).TxHiccup = false; error('VirtualBench:txHiccup', 'Could not execute UHD driver command in ''sendData_c'': timeout.'); end
@@ -321,6 +338,7 @@ classdef VirtualBench < handle
             r = b.Radios(k);
             if strcmp(r.Platform,'B210'), toFull = 20; noiseFigure = 8; else, toFull = 35; noiseFigure = 5; end
             if r.GainStuck, gain = 40; end
+            if r.SoftGain ~= 1, gain = 60 + (gain - 60)*r.SoftGain; end
             passing = ~isempty(air) && gain == r.FadeOnceAt;
             g = gain - toFull + pathOffset(r.Platform, carrier);   % dBm at the input to dB of full scale
             dead = any(r.RxDead == channel);
@@ -429,7 +447,7 @@ end
 function r = radio(platform, address, serial, place, ppm)
 r = struct('Platform',platform,'Address',address,'Serial',serial,'Status','Success','Place',place,'Ppm',ppm, ...
     'Usb',3,'LinkRate',61.44e6,'RxDead',[],'TxDead',[],'NoAntenna',[],'Silent',false,'GainStuck',false,'HalfBand',false,'CrashOnAir',false,'FadeOnceAt',NaN,'TxCrashAt',NaN,'TxCut',[],'HiccupAt',NaN,'FailsAbove',Inf, ...
-    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','','ConnectFails',0,'ConnectError','RfnocError: Timed out getting recv buff for management transaction','ConnectTime',0,'LateCommands',0,'PhaseDrift',0,'Cards',2,'NoBursts',false);
+    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','','ConnectFails',0,'ConnectError','RfnocError: Timed out getting recv buff for management transaction','ConnectTime',0,'LateCommands',0,'PhaseDrift',0,'Cards',2,'NoBursts',false,'SilentStarts',0,'SilentWide',0,'ProbeFailsAt',[],'PulledAt',NaN,'SoftGain',1);
 if strcmp(platform,'X310'), r.TxDead = [1 2]; r.Usb = 0; r.LinkRate = 25e6; end   % 1 Gigabit link
 end
 

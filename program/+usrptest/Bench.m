@@ -198,7 +198,9 @@ classdef Bench < handle
                 b.closeTransmitter(tx, t);
                 if ~isempty(stuck), rethrow(stuck); end
             end
-            for j = find(isnan([b.links.drop])), b.links(j).heard = false; end    % never checked with the transmitter off
+            unsure = isnan([b.links.drop]);                         % never checked with the transmitter off
+            b.links(unsure & b.broken([b.links.rx])) = [];          % a listener that has failed says nothing about the sender
+            for j = find(isnan([b.links.drop])), b.links(j).heard = false; end
         end
 
         function closeTransmitter(b, tx, t)
@@ -213,7 +215,7 @@ classdef Bench < handle
             waiting = b.open(); used = 0; top = b.settings.maxTransmitGain;
             for g = unique(max(top - [20 10 0], 0))
                 b.silence(tx, t); tx.start(c, b.tone, g, true, b.aside(t, b.open())); used = g;
-                b.waitForTone(b.open(), b.settings.startWait);      % whoever hears it first proves that it is on air
+                b.waitOnAir(tx, b.open());                          % whoever hears it first proves that it is on air
                 for k = waiting, b.listen(t, c, k, g); end
                 deaf = arrayfun(@(k) ~any(b.of(t,c,k,'heard')), waiting);
                 waiting = intersect(waiting(deaf), b.open());
@@ -240,6 +242,13 @@ classdef Bench < handle
             while toc(clock) <= b.settings.startWait
                 x = b.hear(L(i).rx); if isempty(x), return; end
                 if b.measure(x(:,L(i).rxCh)).prominence < 10, return; end
+            end
+        end
+
+        function waitOnAir(b, tx, list)
+            % a transmission that nobody hears may have died, and then it gets one more chance
+            for again = [true false]
+                if b.waitForTone(list, b.settings.startWait) || ~tx.revive(again), return; end
             end
         end
 
@@ -332,7 +341,7 @@ classdef Bench < handle
                         b.log.keep([b.radios(t).serial ': changing the gain without reconnecting'], e);
                         break
                     end
-                    b.waitForTone(k, b.settings.startWait);
+                    b.waitOnAir(tx, k);
                     x = b.hear(k); if isempty(x), return; end
                     m = b.measure(x(:,L.rxCh)); if m.prominence >= 13, level(i) = m.level; end
                 end
@@ -490,6 +499,8 @@ classdef Bench < handle
             if isempty(g), b.log.add(name, test, c, 'INFO', [what ': gain steps not measured, too few usable levels']); return; end
             value = sprintf('%s follows its gain: 10 dB more gives %.1f dB', what, 10*g.slope);
             if ok, b.log.add(name, test, c, 'PASS', value);
+            elseif abs(g.slope - 1) <= 0.5
+                b.log.add(name, test, c, 'WARN', value, 'It should be close to 10 dB. People who move near the antennas can cause this. Test again while nobody moves.');
             else, b.log.add(name, test, c, 'FAIL', value, 'It should be close to 10 dB. The gain control of this channel is not working properly.');
             end
         end
@@ -736,12 +747,16 @@ classdef Bench < handle
                     end
                     if isempty(tones) && f ~= b.Quiet(1), r.tune(b.Quiet(1)); end
                     if ~lost
-                        [ok, m, x, i] = b.receiveBand(r, rate, tones);
+                        for again = [true false]                    % a transmission that has died gets one more chance
+                            [ok, m, x, i] = b.receiveBand(r, rate, tones);
+                            if ~ok || isempty(tones) || m(i).received || ~tx.revive(again), break; end
+                        end
                         if ok && m(i).received, b.keepSpectrum(k, rate, x(:,i), m(i), r.frequency); end
                     end
                 catch e                                             % an overflow inside a burst arrives as an error
                     ok = false; b.log.keep(sprintf('%s: receiving at %g MS/s', name, rate/1e6), e);
                     why = [' MATLAB said: ' usrptest.oneLine(e.message)];
+                    if needed && strcmp(e.identifier, 'usrptest:notOnAir'), b.blameSender(t, rate, e); end
                 end
                 b.closeTransmitter(tx, t);
                 if ok && ~isempty(tones) && m(i).received, b.mustBeSilent(r, rate, tones, t, i); end
@@ -759,11 +774,15 @@ classdef Bench < handle
                 catch e
                     b.log.keep(sprintf('%s: sending at %g MS/s', b.radios(t).serial, rate/1e6), e);
                     if ~needed, return; end                         % only the speed it must reach counts
-                    b.badSender(t) = true;
-                    b.blame(t, 'Transmit', sprintf('could not send the wideband signal at %g MS/s', rate/1e6), e);
+                    b.blameSender(t, rate, e);
                     [t, c] = b.pickSender(k);
                 end
             end
+        end
+
+        function blameSender(b, t, rate, e)
+            b.badSender(t) = true;
+            b.blame(t, 'Transmit', sprintf('could not send the wideband signal at %g MS/s', rate/1e6), e);
         end
 
         function mustBeSilent(b, r, rate, tones, t, input)

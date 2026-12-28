@@ -49,6 +49,22 @@ classdef tRadioFaults < BenchTest
             tc.verifyEqual({tc.status(r,tc.B1,'Transmit',1) tc.status(r,tc.B1,'Transmit',2)}, {'PASS','FAIL'});
             tc.passes(r, {tc.R1,tc.R2,tc.B2});
         end
+        function transmitterThatFailsInTheBackgroundIsStartedAgain(tc)
+            % R2026a says that it transmits, although nothing goes on air
+            for scenario = {'start_fails_silently','dies_while_sending_wide'}
+                r = tc.bench(scenario{1}); tc.passes(r, {tc.B1,tc.R1}); tc.verifyEqual(r.overall, 'PASS', scenario{1});
+                tc.verifySubstring(strjoin(r.results.details), 'started again');
+            end
+        end
+        function reasonIsShownIfATransmitterNeverStarts(tc)
+            r = tc.bench('never_starts');
+            tc.verifyEqual(tc.status(r,tc.B1,'Transmit'), 'FAIL'); tc.verifySubstring(tc.notes(r,tc.B1,'FAIL'), 'the USB transfer failed');
+            tc.verifyFalse(contains(tc.notes(r,tc.B1,'FAIL'), 'antenna'), 'The antenna has nothing to do with it.'); tc.passes(r, {tc.R1});
+        end
+        function movingPeopleDoNotMakeARadioFaulty(tc)
+            r = tc.bench('restless_people');
+            tc.verifyEqual(tc.status(r,tc.R1,'Signal strength'), 'WARN'); tc.verifySubstring(tc.notes(r,tc.R1,'WARN'), 'People'); tc.passes(r, {tc.B1});
+        end
         function oneLostBurstIsForgiven(tc)
             r = tc.bench('lost_burst'); tc.passes(r, {tc.R1,tc.R2,tc.B1,tc.B2});
         end

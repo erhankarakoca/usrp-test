@@ -13,7 +13,7 @@ classdef Transmitter < handle
         on = false                              % told to send and not yet told to stop
     end
     properties (Access = private)
-        dev
+        dev, data, aside = 0
     end
     methods
         function obj = Transmitter(radio, rate, frequency, channels, settings)
@@ -36,26 +36,19 @@ classdef Transmitter < handle
             obj.stop();
             if fresh, release(obj.dev); end
             here = obj.channels == channel;
-            data = complex(zeros(numel(waveform), numel(obj.channels)));
-            data(:,here) = waveform;            % the other channel stays silent
-            obj.dev.Gain = gain*here;
-            obj.on = true;                      % set first, so an error below still leads to a stop
-            try
-                obj.send(data);
-            catch e                             % a single driver error is forgiven by reconnecting
-                obj.errors{end+1} = e; release(obj.dev);
-                obj.send(data);
-            end
-            pause(aside);
-            clock = tic; pause(obj.settings.settle);
-            while ~isTransmitting(obj.dev)      % starting up can take seconds
-                if toc(clock) > obj.settings.startWait, error('usrptest:notOnAir', 'The transmitter did not start.'); end
-                pause(0.05);
-            end
+            obj.data = complex(zeros(numel(waveform), numel(obj.channels)));
+            obj.data(:,here) = waveform;        % the other channel stays silent
+            obj.dev.Gain = gain*here; obj.aside = aside;
+            obj.launch();
         end
 
-        function send(obj, data)
-            [~] = evalc('transmitRepeat(obj.dev, data)');       % it prints a line every time
+        function yes = revive(obj, again)
+            % Has the transmission died although it seemed to start? Then start it again,
+            % or say why it cannot be done.
+            yes = obj.on && ~isTransmitting(obj.dev); if ~yes, return; end
+            if ~again, error('usrptest:notOnAir', 'The transmission stops by itself.%s', obj.reason()); end
+            obj.errors{end+1} = MException('usrptest:notOnAir', 'The transmission had stopped by itself and was started again.');
+            release(obj.dev); obj.launch();
         end
 
         function stop(obj)
@@ -67,5 +60,33 @@ classdef Transmitter < handle
             if ~isempty(obj.dev), try release(obj.dev); catch e, obj.errors{end+1} = e; end, obj.dev = []; end
         end
         function delete(obj), obj.close(); end
+    end
+    methods (Access = private)
+        function launch(obj)
+            % Send, and wait until the driver says that it transmits. R2026a does that in the
+            % background and never says that it failed, so a second try asks for the reason.
+            obj.on = true;                      % set first, so an error below still leads to a stop
+            for attempt = 1:2
+                try
+                    [~] = evalc('transmitRepeat(obj.dev, obj.data)');       % it prints a line every time
+                    pause(obj.aside); clock = tic; pause(obj.settings.settle);
+                    while toc(clock) <= max(obj.settings.startWait - obj.aside, obj.settings.startWait/4)
+                        if isTransmitting(obj.dev), return; end             % starting up can take seconds
+                        pause(0.05);
+                    end
+                    if attempt == 1, error('usrptest:notOnAir', 'The transmitter did not start, so it was started again.'); end
+                    error('usrptest:notOnAir', 'The transmitter did not start.%s', obj.reason());
+                catch e                         % a single driver error is forgiven by reconnecting
+                    if attempt == 2, rethrow(e); end
+                    obj.errors{end+1} = e; release(obj.dev);
+                end
+            end
+        end
+
+        function t = reason(obj)
+            % sending one piece in the foreground makes the driver say what is wrong
+            t = ''; try release(obj.dev); step(obj.dev, obj.data); catch e, t = [' MATLAB said: ' e.message]; end
+            try release(obj.dev); catch, end
+        end
     end
 end

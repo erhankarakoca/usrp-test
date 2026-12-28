@@ -10,7 +10,10 @@ for attempt = 1:2
     if ~isempty(now.build), break; end
     pause(settings.searchAgain);                % MATLAB may need a moment to let go of the radio
 end
-if isempty(now.build)
+if isempty(now.build) && ~usrptest.answersPing(r.address, log.mode)
+    log.add(r.serial, 'Connection', 0, 'FAIL', 'it does not answer on the network any more', ...
+        'Check its power and its network cable, and wait 1 minute. Its test starts again by itself when the radio answers. Leave the cable where it is while a test is running.');
+elseif isempty(now.build)
     value = ['its FPGA image was ' r.fpga ' before the test and could not be read again afterwards'];
     if ~log.has(r.serial, 'Receive', 'FAIL'), log.add(r.serial, 'Connection', 0, 'INFO', value); return; end
     halt = 'The FPGA image of this 2955 cannot be read any more. Do not unplug it now. The card below says more.';

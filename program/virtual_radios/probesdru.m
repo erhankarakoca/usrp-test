@@ -4,6 +4,7 @@ b = VirtualBench.current; k = b.lookUp(which, which); status = 0;
 head = sprintf('[INFO] [UHD] Virtual radios; UHD_%s\n', getSDRuDriverVersion);
 if isempty(k), info = [head 'Error: LookupError: KeyError: No devices found']; status = 1; return; end
 r = b.Radios(k); if strcmp(r.Platform,'X310'), countProbe(b); end
+if any(b.Probed == r.ProbeFailsAt), info = [head 'Error: RfnocError: Timed out getting recv buff for management transaction']; status = 1; return; end
 if strcmp(r.Image, 'lost'), info = [head 'Error: RuntimeError: x300 fw communication failure']; status = 1; return; end
 switch r.Status
     case 'Not compatible'

@@ -35,13 +35,13 @@ try log.computer.Driver = getSDRuDriverVersion; catch, log.computer.Driver = 'un
 can.B210 = canOpen('B210', log); can.X310 = can.release2955 && canOpen('X310', log);
 if can.B210, log.add('', 'Computer', 0, 'PASS', 'Add-on for the B210 works');
 elseif ~isequal(settings.expectedB210, 0)
-    log.add('', 'Computer', 0, 'SKIP', 'B210 radios cannot be tested', usrptest.addOnAdvice(names, forB210));
+    log.add('', 'Computer', 0, 'INFO', 'B210 radios cannot be tested', usrptest.addOnAdvice(names, forB210));
 end
 if ~can.release2955
     if ~isequal(settings.expected2955, 0), log.add('', 'Computer', 0, 'INFO', ['MATLAB ' settings.release ' tests B210s only'], ['A USRP-2955 is only tested with MATLAB R2026a, which its FPGA image belongs to.' usrptest.otherRelease]); end
 elseif can.X310, log.add('', 'Computer', 0, 'PASS', 'Add-on for the USRP-2955 works');
 elseif ~isequal(settings.expected2955, 0)
-    log.add('', 'Computer', 0, 'SKIP', 'USRP-2955 radios cannot be tested', usrptest.addOnAdvice(names, for2955));
+    log.add('', 'Computer', 0, 'INFO', 'USRP-2955 radios cannot be tested', usrptest.addOnAdvice(names, for2955));
 end
 log.add('', 'Computer', 0, 'INFO', ['USRP driver ' log.computer.Driver]);
 end

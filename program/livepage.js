@@ -13,7 +13,7 @@
   function draw(d){
     $('virtual').hidden=!d.virtual;$('headline').textContent=d.headline;$('detail').textContent=d.detail;$('now').className='card now '+d.phase;
     $('report').hidden=!d.report;if(d.report)$('report').href='../'+encodeURIComponent(d.report);
-    $('steps').hidden=d.phase==='wait'||d.phase==='done'||d.phase==='stopped';
+    $('steps').hidden=$('long').hidden=d.phase==='wait'||d.phase==='done'||d.phase==='stopped';
     Array.prototype.forEach.call($('steps').children,function(li,i){li.className=i+1<d.step?'past':i+1===d.step?'now-step':''});
     $('radios').replaceChildren.apply($('radios'),list(d.radios).map(unit));
     $('log').hidden=!list(d.latest).length;$('latest').replaceChildren.apply($('latest'),list(d.latest).slice().reverse().map(function(x){return el('li','',x)}));

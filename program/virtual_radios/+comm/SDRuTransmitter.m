@@ -14,7 +14,7 @@ classdef SDRuTransmitter < matlab.System
         Gain = 8
     end
     properties (Access = private)
-        Radio, Running = false, Size, Since, GainInUse
+        Radio, Running = false, Size, Since, GainInUse, Dead = false
     end
 
     methods
@@ -30,10 +30,14 @@ classdef SDRuTransmitter < matlab.System
             b = VirtualBench.current; if obj.Running, stopTransmission(b, obj.Radio); end
             countStart(b, obj.Radio, obj.MasterClockRate/obj.InterpolationFactor);
             if ~b.LazyGain, obj.GainInUse = obj.Gain; end
-            startTransmission(b, obj.Radio, obj.CenterFrequency, obj.GainInUse, data, obj.MasterClockRate/obj.InterpolationFactor);
+            obj.Dead = startsSilently(b, obj.Radio, obj.MasterClockRate/obj.InterpolationFactor);
+            if ~obj.Dead, startTransmission(b, obj.Radio, obj.CenterFrequency, obj.GainInUse, data, obj.MasterClockRate/obj.InterpolationFactor); end
             obj.Running = true; obj.Since = tic;
         end
-        function yes = isTransmitting(obj), yes = obj.Running && (VirtualBench.current.StatusIsEarly || toc(obj.Since) > VirtualBench.current.StartDelay); end
+        function yes = isTransmitting(obj)
+            yes = obj.Running && (VirtualBench.current.StatusIsEarly || toc(obj.Since) > VirtualBench.current.StartDelay);
+            if obj.Dead, t = toc(obj.Since); yes = t > 0.05 && t < 0.2; end      % as the driver of R2026a does without a radio: yes for a moment, then no
+        end
         function stopTransmission(obj)
             if ~isempty(obj.Radio), stopTransmission(VirtualBench.current, obj.Radio); end
             obj.Running = false;
@@ -53,7 +57,10 @@ classdef SDRuTransmitter < matlab.System
             [address, serial] = virtualRules.address(obj);
             obj.Radio = connect(VirtualBench.current, 'transmit', obj.Platform, address, serial, obj.MasterClockRate, numel(obj.ChannelMapping));
         end
-        function underrun = stepImpl(~, ~), underrun = uint32(0); end
+        function underrun = stepImpl(obj, ~)
+            underrun = uint32(0);
+            if obj.Dead, error('VirtualBench:usb', 'Could not execute UHD driver command in ''sendData_c'': the USB transfer failed.'); end
+        end
         function releaseImpl(obj)
             if ~isempty(obj.Radio)
                 b = VirtualBench.current; stopTransmission(b, obj.Radio); disconnect(b, obj.Radio, 'transmit'); obj.Radio = [];

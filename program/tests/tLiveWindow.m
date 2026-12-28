@@ -74,7 +74,7 @@ classdef tLiveWindow < BenchTest
             tc.verifyTrue(startsWith(text, 'update(') && endsWith(strtrim(text), ');'));
             d = jsondecode(regexprep(strtrim(text), '^update\((.*)\);$', '$1'));
             tc.verifySubstring(d.latest{end}, 'said "</script>" & more');
-            tc.verifyTrue(isfile(view.page));
+            tc.verifyTrue(isfile(view.page)); tc.verifySubstring(fileread(view.page), 'A complete test takes');
         end
         function testGoesOnWhenTheWindowCannotBeMade(tc)
             out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;

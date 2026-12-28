@@ -1,6 +1,19 @@
 classdef tConnectionFaults < BenchTest
     % Radios that are missing, blocked or misconfigured.
     methods (Test)
+        function unansweredReadingIsRepeated(tc)
+            r = tc.bench('probe_fails_once'); tc.passes(r, {tc.B1,tc.R1}); tc.verifyEqual(r.overall, 'PASS', r.text);
+        end
+        function pulledCableIsNotAnImageAlarm(tc)
+            r = tc.bench('cable_pulled', 0.02);
+            tc.verifyEqual(r.radios(2).verdict, 'FAIL'); tc.verifySubstring(tc.notes(r,tc.R1,'FAIL'), 'network cable');
+            tc.verifyEmpty(r.results.halt); tc.verifyFalse(contains(r.text, 'Do not unplug'));
+            tc.verifyNotEqual(tc.status(r,tc.B1,'Transmit'), 'FAIL', 'The B210 has nothing to do with it.');
+        end
+        function computerForB210sOnlyIsNoProblem(tc)
+            r = tc.bench('b210_addon_only'); tc.passes(r, {tc.B1,tc.B2}); tc.verifyEqual(r.overall, 'PASS', r.text);
+            tc.verifySubstring(tc.notes(r,'','INFO'), 'USRP-2955 radios cannot be tested');
+        end
         function a2955ThatDeliversNoBurstsIsReadContinuously(tc)
             % nobody has tried bursts with a real 2955 yet; a continuous stream is known to work
             r = tc.bench('no_bursts');

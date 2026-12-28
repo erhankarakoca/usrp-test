@@ -47,7 +47,8 @@ BEFORE THE FIRST RUN (Windows)
 2. Give the network adapter that goes to the 2955 the fixed address
    192.168.10.1, mask 255.255.255.0. The 2955 itself stays at 192.168.10.2.
    Leave all other settings of the adapter as Windows sets them.
-3. Connect a B210 straight to a USB 3 port, without a hub.
+3. Connect a B210 straight to a USB 3 port, without a hub. If it came with a
+   power supply, plug that in as well.
 4. Put an antenna on every port.
      B210       4 ports: TX/RX and RX2, on side A and side B (2.4 GHz)
      USRP-2955  all 4 receive inputs
