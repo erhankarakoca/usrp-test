@@ -28,6 +28,8 @@ if ~isfield(settings, 'setupTime')                  % seconds a B210 is left alo
     settings.setupTime = 10*(mode == "real" && isMATLABReleaseOlderThan('R2026b'));         % R2026a does that in the background
 end
 if mode == "real", settings.release = ['R' version('-release')]; elseif ~isfield(settings, 'release'), settings.release = 'R2026a'; end
+others = usrptest.otherMatlabs(mode);               % MATLAB programs that run already
+if ~isfield(settings, 'makeWay'), settings.makeWay = @() ~isempty(setdiff(usrptest.otherMatlabs(mode), others)); end
 if mode == "virtual"
     addpath(virtualFolder);
     VirtualBench.current(VirtualBench(char(options.Scenario)));
@@ -58,7 +60,7 @@ if isempty(log.live) && ~isequal(options.Show, false)
     end
 end
 
-clock = tic; can = struct('any',false); danger = false;
+clock = tic; can = struct('any',false); danger = false; madeWay = false;
 try
     log.heading('Computer', 0);
     can = usrptest.checkComputer(log, settings);
@@ -81,11 +83,11 @@ while waiting && ~allExpectedDone(log, settings)
     if isempty(log.radios)
         log.state('wait', 'No radio found yet', 'The test starts by itself as soon as a radio answers. What to check is below.');
     else
-        next = 'Plug in another B210, or move the network cable to the next USRP-2955 and wait about 1 minute.'; if ~can.release2955, next = 'Plug in another B210.'; end
-        log.state('wait', 'Ready for the next radio', [next ' Its test starts by itself. When you are done, close the black window.']);
+        next = 'Plug in another B210, or move the network cable to the next USRP-2955. If a 2955 does not appear within 1 minute, restart the network card (README.txt).'; if ~can.release2955, next = 'Plug in another B210.'; end
+        log.state('wait', 'Ready for the next radio', [next ' Its test starts by itself. Close the black window when you are done, and before another program uses the radios.']);
     end
     fprintf('\n%s\n  %s\n', log.headline, log.detail);
-    [fresh, here] = usrptest.waitForRadio(log, settings);
+    [fresh, here, madeWay] = usrptest.waitForRadio(log, settings);
     if ~settings.isCurrent(), log.live = []; break; end     % the window belongs to the newer test now
     if isempty(fresh), break; end
     try
@@ -103,8 +105,9 @@ if danger                                           % the window already says wh
 elseif ~isempty(log.halt)
     log.state('stopped', 'Do not connect another 2955', log.halt);
 else
-    [~, head] = log.summary();
-    log.state('done', ['Finished. ' head], 'You can close both windows. The report stays in the "results" folder.');
+    [~, head] = log.summary(); bye = 'You can close both windows. The report stays in the "results" folder.';
+    if madeWay, bye = 'You opened another MATLAB window, so this test has ended and leaves the radios to it. To test more radios, close that window and start this test again.'; fprintf('\n%s\n', bye); end
+    log.state('done', ['Finished. ' head], bye);
 end
 r = struct('overall',log.overall, 'exitCode',find(strcmp(log.overall, {'PASS','FAIL','INCOMPLETE'})) - 1, ...
     'entries',log.entries, 'radios',log.radios, 'report',file, 'results',log);

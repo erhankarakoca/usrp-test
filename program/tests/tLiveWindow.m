@@ -29,6 +29,11 @@ classdef tLiveWindow < BenchTest
             tc.verifyEqual(live.shown{end}.phase, 'done');
             tc.verifyTrue(endsWith(r.report, live.shown{end}.report));
         end
+        function personLearnsWhatElseMattersWhileTheTestWaits(tc)
+            [~, live] = tc.watch('typical', 0.02); d = live.first('wait');
+            tc.verifySubstring(d.detail, 'restart the network card');        % it often misses a radio that was only just connected
+            tc.verifySubstring(d.detail, 'before another program uses the radios');
+        end
         function missing2955IsExplainedInTheWindowToo(tc)
             [~, live] = tc.watch('one_b210', 0.02);
             d = live.first('wait');

@@ -90,6 +90,27 @@ jobs:
           Get-NetIPAddress -IPAddress 192.168.10.2 | Format-List InterfaceAlias, IPAddress, AddressState
           Get-Process python -ErrorAction SilentlyContinue | Format-Table Id, StartTime; Get-Content C:\t\standin.txt, C:\t\standin-errors.txt
 
+  settings:
+    name: Settings for the real driver, ${{ matrix.release }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [R2026a, R2026b]
+    steps:
+      - uses: actions/checkout@v7
+      - name: MATLAB with both real USRP add-ons
+        uses: matlab-actions/setup-matlab@v3
+        with:
+          release: ${{ matrix.release }}
+          cache: true
+          products: ${{ env.PRODUCTS }}
+      - uses: matlab-actions/run-command@v3
+        timeout-minutes: 20
+        with:
+          command: addpath('.github/windows'); check_settings
+
   turkish-windows:
     name: Turkish Windows and live window, ${{ matrix.release }}
     runs-on: windows-latest

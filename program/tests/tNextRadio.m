@@ -71,6 +71,15 @@ classdef tNextRadio < BenchTest
             [~, fresh] = evalc('usrptest.waitForRadio(usrptest.Results("virtual"), s)');
             tc.verifyEmpty(fresh); tc.verifyLessThan(toc(clock), 5);
         end
+        function testMakesWayForAnotherMatlabProgram(tc)
+            % somebody opens another MATLAB program for the radios while the test waits for the next one
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; live = Recorder;
+            s = usrp_test_settings; s.waitForNext = 5; s.makeWay = @() true; %#ok<NASGU>
+            [text, r] = evalc('run_usrp_test("virtual", Scenario="typical", Folder=out, Show=false, Settings=s, Live=live)');
+            tc.verifyEqual({r.radios.serial}, {tc.B1, tc.R1}, 'It must not touch the radios any more.');
+            tc.verifyEqual(r.overall, 'PASS', text); tc.verifyEqual(live.shown{end}.phase, 'done');
+            tc.verifySubstring(live.shown{end}.detail, 'another MATLAB');
+        end
         function earlierProgramErrorDoesNotStayInTheReport(tc)
             VirtualBench.current(VirtualBench('one_b210')); log = usrptest.Results('virtual'); s = usrp_test_settings; s.release = 'R2026a'; %#ok<STRNU>
             [~, can] = evalc('usrptest.checkComputer(log, s)');
