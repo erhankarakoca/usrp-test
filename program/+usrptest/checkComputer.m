@@ -1,9 +1,10 @@
 function can = checkComputer(log, settings)
 %CHECKCOMPUTER MATLAB release, USRP add-ons and driver.
-%   can.B210 and can.X310 say which radios this MATLAB is able to open.
+%   can.B210 and can.X310 say which radios this MATLAB is able to open, and
+%   can.release2955 whether it is the release that a 2955 may be opened with.
 forB210 = 'Communications Toolbox Support Package for USRP Radio';
 for2955 = 'Wireless Testbench Support Package for NI USRP Radios';
-can = struct('B210',false,'X310',false,'any',false,'forB210',forB210,'for2955',for2955,'installed',{{}});
+can = struct('B210',false,'X310',false,'any',false,'release',settings.release,'release2955',strcmp(settings.release,'R2026a'),'forB210',forB210,'for2955',for2955,'installed',{{}});
 log.computer.MATLAB = ['R' version('-release')];
 log.computer.System = computer('arch');
 if isMATLABReleaseOlderThan('R2026a')
@@ -30,12 +31,14 @@ catch
 end
 can.installed = names; log.keep('add-ons', strjoin(names, newline));
 try log.computer.Driver = getSDRuDriverVersion; catch, log.computer.Driver = 'unknown'; end
-can.B210 = canOpen('B210', log); can.X310 = canOpen('X310', log);
+can.B210 = canOpen('B210', log); can.X310 = can.release2955 && canOpen('X310', log);
 if can.B210, log.add('', 'Computer', 0, 'PASS', 'Add-on for the B210 works');
 elseif ~isequal(settings.expectedB210, 0)
     log.add('', 'Computer', 0, 'SKIP', 'B210 radios cannot be tested', usrptest.addOnAdvice(names, forB210));
 end
-if can.X310, log.add('', 'Computer', 0, 'PASS', 'Add-on for the USRP-2955 works');
+if ~can.release2955
+    if ~isequal(settings.expected2955, 0), log.add('', 'Computer', 0, 'INFO', ['MATLAB ' settings.release ' tests B210s only'], ['A USRP-2955 is only tested with MATLAB R2026a, which its FPGA image belongs to.' usrptest.otherRelease]); end
+elseif can.X310, log.add('', 'Computer', 0, 'PASS', 'Add-on for the USRP-2955 works');
 elseif ~isequal(settings.expected2955, 0)
     log.add('', 'Computer', 0, 'SKIP', 'USRP-2955 radios cannot be tested', usrptest.addOnAdvice(names, for2955));
 end

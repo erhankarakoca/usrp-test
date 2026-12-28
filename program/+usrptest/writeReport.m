@@ -53,14 +53,14 @@ t = ['<div class="card verdict ' cls '">' icon(cls) '<div><strong>' esc(head) '<
 end
 
 function t = radioTable(log)
-tests = {'Connection','Receive','Transmit','Signal strength','Bandwidth'};
+tests = usrptest.testNames(any([log.radios.txChannels] == 0));
 t = ['<table><tr><th>Radio</th><th>Serial number</th>' sprintf('<th>%s</th>', tests{:}) '<th>Verdict</th></tr>'];
 for r = log.radios
     t = [t '<tr><td class="nowrap">' esc(r.model) '</td><td class="serial">' esc(r.shown) '</td>']; %#ok<AGROW>
     for i = 1:numel(tests)
         e = log.entries(strcmp({log.entries.radio}, r.serial) & strcmp({log.entries.test}, tests{i}));
         s = usrptest.worst({e.status}); extra = '';
-        if i == 1, extra = r.where; elseif i == 5 && isfield(r,'bestRate') && r.bestRate > 0, extra = sprintf('up to %g MS/s', r.bestRate/1e6);
+        if i == 1, extra = r.where; elseif strcmp(tests{i},'Bandwidth') && isfield(r,'bestRate') && r.bestRate > 0, extra = sprintf('up to %g MS/s', r.bestRate/1e6);
         elseif strcmp(s,'N/A'), extra = 'receive-only'; end
         t = [t '<td class="nowrap">' chip(s) '<div class="small">' esc(extra) '</div></td>']; %#ok<AGROW>
     end
@@ -222,7 +222,8 @@ t = ['<h2>How to read this</h2><div class="card small"><p>A signal counts as rec
     '<p>A radio that no other radio sends to is checked with public signals from the air: FM radio and mobile networks. Its own noise then shows the bandwidth.</p>' ...
     '<p>Levels are in dBFS: 0 is the strongest signal the receiver can represent. They compare channels and radios with each other. They are not calibrated power in dBm.</p>'];
 if ~isempty(log.radios) && any([log.radios.txChannels] == 0)
-    t = [t '<p>The USRP-2955 has receivers only, so there is nothing to test for transmitting.</p>'];
+    t = [t '<p>The USRP-2955 has receivers only, so there is nothing to test for transmitting.</p>' ...
+        '<p>Direction finding compares the phase of the four inputs of a 2955. The test receives on all of them at 1 MS/s, checks that no data gets lost, and, with a B210 as the transmitter, that the phase between the inputs holds still. It does not measure an angle.</p>'];
 end
 t = [t '<p>The highest sample rate is measured on one channel in bursts of a tenth of a second. It depends on the radio and also on the cable, the USB port or network adapter, and the computer. A program that processes the data as it arrives may reach less.</p></div>'];
 end

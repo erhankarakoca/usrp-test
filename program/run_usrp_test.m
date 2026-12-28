@@ -23,14 +23,16 @@ settings.settle = 0.3;                              % seconds a transmitter need
 settings.searchAgain = 5;                           % seconds until freshly plugged radios are ready
 settings.lookEvery = 3;                             % seconds between two looks for a new radio
 settings.patience = 5;                              % seconds without any data before a radio counts as silent
+settings.rest = 2;                                  % seconds before a 2955 is asked again after a failed connection
 if ~isfield(settings, 'setupTime')                  % seconds a B210 is left alone while its transmitter is set up
     settings.setupTime = 10*(mode == "real" && isMATLABReleaseOlderThan('R2026b'));         % R2026a does that in the background
 end
+if mode == "real", settings.release = ['R' version('-release')]; elseif ~isfield(settings, 'release'), settings.release = 'R2026a'; end
 if mode == "virtual"
     addpath(virtualFolder);
     VirtualBench.current(VirtualBench(char(options.Scenario)));
     settings.startWait = min(settings.startWait, 1.2); settings.settle = 0.05; settings.searchAgain = 0.05;
-    settings.lookEvery = 0.05; settings.waitForNext = min(settings.waitForNext, 0.1); settings.patience = 1;
+    settings.lookEvery = 0.05; settings.waitForNext = min(settings.waitForNext, 0.1); settings.patience = 1; settings.rest = 0.05;
 elseif contains([pathsep path pathsep], [pathsep virtualFolder pathsep])
     rmpath(virtualFolder);                          % simulated radios must never stand in for real ones
 end
@@ -41,6 +43,7 @@ folder = usrptest.resultsFolder(folder);
 [~, ~] = mkdir(fullfile(folder, 'live'));
 settings.isCurrent = usrptest.runMark(fullfile(folder, 'live'));    % false as soon as a newer test starts
 log = usrptest.Results(mode); log.live = options.Live;
+if isfield(settings, 'address2955'), log.address2955 = char(settings.address2955); end
 fprintf('\nUSRP TEST   %s\n', char(log.started, 'yyyy-MM-dd HH:mm'));
 if mode == "virtual"
     fprintf('*** VIRTUAL RADIOS: everything below is simulated. It says nothing about real hardware. ***\n');
@@ -78,8 +81,8 @@ while waiting && ~allExpectedDone(log, settings)
     if isempty(log.radios)
         log.state('wait', 'No radio found yet', 'The test starts by itself as soon as a radio answers. What to check is below.');
     else
-        log.state('wait', 'Ready for the next radio', ['Plug in another B210, or move the network cable to the next USRP-2955. ' ...
-            'Its test starts by itself. When you are done, close the black window.']);
+        next = 'Plug in another B210, or move the network cable to the next USRP-2955 and wait about 1 minute.'; if ~can.release2955, next = 'Plug in another B210.'; end
+        log.state('wait', 'Ready for the next radio', [next ' Its test starts by itself. When you are done, close the black window.']);
     end
     fprintf('\n%s\n  %s\n', log.headline, log.detail);
     [fresh, here] = usrptest.waitForRadio(log, settings);
@@ -113,6 +116,13 @@ danger = false; if isempty(log.radios), return; end
 usable = [log.radios.usable] & [log.radios.connected]; focus = focus & usable;
 if ~any(focus), return; end
 log.testing = {log.radios(focus).serial};
+for k = find(usable & strncmp({log.radios.platform}, 'X3', 2))      % right before MATLAB opens it
+    q = log.radios(k); log.say([log.label(k) ' is read once more']); why = usrptest.samePlace(log, q, settings.release);
+    if isempty(why), continue; end
+    usable(k) = false; if ~focus(k), continue; end
+    log.add(q.serial, 'Connection', 0, 'FAIL', why, 'It was not opened. Connect only one 2955 at a time and leave the cable where it is until the test is over. Then test again.');
+end
+focus = focus & usable; log.testing = {log.radios(focus).serial}; if ~any(focus), return; end
 names = arrayfun(@(k) log.label(k), find(focus), 'UniformOutput', false);
 log.state('test', ['Testing ' strjoin(names, ' and ')], '');
 radios = log.radios; for k = find(~usable), radios(k).usable = false; end

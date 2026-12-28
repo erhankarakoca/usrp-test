@@ -5,5 +5,6 @@ function t = otherRelease(name, key)
 if nargin < 2, name = getenv('USRP_OTHER_MATLAB'); key = getenv('USRP_OTHER_KEY'); end
 if isempty(name), t = ''; return; end
 how = ['press ' key]; if key == 'N', how = 'press N, or just wait,'; end
-t = [' This computer also has MATLAB ' name ': start the test again and ' how ' to use it.'];
+only = ''; if ~strcmp(name, 'R2026a'), only = ' It tests B210s only.'; end
+t = [' This computer also has MATLAB ' name ': start the test again and ' how ' to use it.' only];
 end

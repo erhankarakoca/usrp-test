@@ -34,7 +34,7 @@ function Check($what, $ok, $r) { $script:checks++; if ($ok) { "ok    $what" } el
 
 $t = Place 'USRP_Test'; $bat = "$t\RUN_USRP_TEST.bat"
 Clean; $r = Launch $bat
-Check 'no MATLAB: says so, code 3' ($r.exit -eq 3 -and $r.text -match 'Neither MATLAB R2026a nor R2026b' -and -not $r.exe) $r
+Check 'no MATLAB: says so, code 3' ($r.exit -eq 3 -and $r.text -match 'Neither MATLAB R2026a nor R2026b' -and $r.text -match '2955 needs R2026a' -and -not $r.exe) $r
 foreach ($one in 'R2026a','R2026b') {
     Clean; Install "$usual\$one"; $r = Launch $bat
     Check "only $one`: used without a question" ($r.exe -eq "$usual\$one\bin\matlab.exe" -and $r.exit -eq 0 -and $r.text -notmatch 'press Y' -and $r.USRP_OTHER_MATLAB -eq '') $r
@@ -43,7 +43,7 @@ foreach ($one in 'R2026a','R2026b') {
 $r = Launch "$t\RUN_VIRTUAL_TEST.bat"; Check 'the simulated test starts in simulated mode' ($r.USRP_MODE -eq 'virtual' -and $r.exit -eq 0) $r
 foreach ($code in 1,2) { $r = Launch $bat '' $code; Check "exit code $code comes through" ($r.exit -eq $code) $r }
 Clean; Install "$usual\R2026a"; Install "$usual\R2026b"
-$r = Launch $bat;        Check 'both, nobody answers: R2026a'  ($r.exe -like '*\R2026a\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026b' -and $r.USRP_OTHER_KEY -eq 'Y' -and $r.exit -eq 0) $r
+$r = Launch $bat;        Check 'both, nobody answers: R2026a'  ($r.exe -like '*\R2026a\*' -and $r.text -match 'only B210s with R2026b' -and $r.USRP_OTHER_MATLAB -eq 'R2026b' -and $r.USRP_OTHER_KEY -eq 'Y' -and $r.exit -eq 0) $r
 $r = Launch $bat "Y`r`n"; Check 'both, Y pressed: R2026b'       ($r.exe -like '*\R2026b\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026a' -and $r.USRP_OTHER_KEY -eq 'N' -and $r.exit -eq 0) $r
 $r = Launch $bat "N`r`n"; Check 'both, N pressed: R2026a'       ($r.exe -like '*\R2026a\*' -and $r.USRP_OTHER_MATLAB -eq 'R2026b') $r
 Clean; Install "$usual\R2026b"; $far = "$work\elsewhere\Math & Works (x86) 100%\R2026a"; Install $far; Register '26.1' $far

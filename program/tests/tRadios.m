@@ -102,54 +102,67 @@ classdef tRadios < matlab.unittest.TestCase
         end
 
         % ---- advice about the Windows network adapter ----
-        function gigabitAdapterWithTheUsualMtuGetsAdvice(tc)
-            a = usrptest.parseAdapters(sprintf('10.0.0.7|1500|866.7 Mbps|Wi-Fi\r\n192.168.10.1|1500|1 Gbps|Ethernet 2\r\n'));
-            tc.verifyEqual({a.ip}, {'10.0.0.7','192.168.10.1'});
-            t = usrptest.adapterAdvice(a, '192.168.10.2', 'R2026a');
-            tc.verifySubstring(t, '1498'); tc.verifySubstring(t, 'Ethernet 2');
+        function adaptersAreRead(tc)
+            a = usrptest.parseAdapters(sprintf('10.0.0.7|1500|866,7 Mbps|Wi-Fi\r\n192.168.10.1|1500|1 Gbps|Ethernet 2\r\n'));
+            tc.verifyEqual({a.ip}, {'10.0.0.7','192.168.10.1'}); tc.verifyEqual([a.gbps], [0.8667 1], AbsTol=1e-9);
+            tc.verifyEmpty(usrptest.parseAdapters('some error text'));
         end
-        function theUsualMtuIsFineForR2026b(tc)
-            % MathWorks advises 1498 for R2026a and 1500 for R2026b
-            a = usrptest.parseAdapters('192.168.10.1|1500|1 Gbps|Ethernet 2');
-            tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.10.2', 'R2026b'));
-            a = usrptest.parseAdapters('192.168.10.1|9000|1 Gbps|Ethernet 2');
-            tc.verifySubstring(usrptest.adapterAdvice(a, '192.168.10.2', 'R2026b'), 'advises 1500');
-            tc.verifySubstring(usrptest.adapterAdvice(a, '192.168.10.2', 'R2026a'), 'advises 1498');
-        end
-        function correctAdaptersGetNoAdvice(tc)
-            a = usrptest.parseAdapters(sprintf('192.168.10.1|1498|1 Gbps|Ethernet 2\n192.168.40.1|9000|10 Gbps|Ethernet 3\n'));
-            for release = {'R2026a','R2026b'}
-                tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.10.2', release{1}));
-                tc.verifyEmpty(usrptest.adapterAdvice(a, '192.168.40.2', release{1}));
+        function nobodyIsToldToChangeTheNetworkCard(tc)
+            % other power saving settings can make a 2955 lose most of its samples
+            program = fileparts(fileparts(which('usrptest.Bench')));
+            for f = [dir(fullfile(program,'*.m')); dir(fullfile(program,'+usrptest','*.m'))].'
+                t = fileread(fullfile(f.folder, f.name));
+                tc.verifyEmpty(regexpi(t, 'netsh|mtu=|Configure Network Settings|Jumbo|Energy.Efficient', 'match'), f.name);
             end
-        end
-        function tenGigabitAdapterWithoutJumboFramesGetsAdvice(tc)
-            a = usrptest.parseAdapters('192.168.40.1|1500|10 Gbps|Ethernet 3');
-            for release = {'R2026a','R2026b'}, tc.verifySubstring(usrptest.adapterAdvice(a, '192.168.40.2', release{1}), '9000'); end
-        end
-        function unknownAdaptersGetNoAdvice(tc)
-            tc.verifyEmpty(usrptest.adapterAdvice(usrptest.parseAdapters('some error text'), '192.168.10.2', 'R2026a'));
         end
         function missing2955IsExplainedByTheAdapterAddress(tc)
             a = usrptest.parseAdapters('10.0.0.7|1500|866.7 Mbps|Wi-Fi');
             tc.verifySubstring(usrptest.missing2955Advice(a), '192.168.10.1');
             a = usrptest.parseAdapters('192.168.10.1|1498|1 Gbps|Ethernet 2');
-            tc.verifySubstring(usrptest.missing2955Advice(a), 'firewall');      % the address is fine, look elsewhere
+            t = usrptest.missing2955Advice(a);                        % the address is fine, look elsewhere
+            for want = {'firewall','1 minute','restart the network card'}, tc.verifySubstring(t, want{1}); end
         end
 
         % ---- the FPGA image on a 2955 is not ours to change ----
-        function imageThatDoesNotFitIsExplainedWithoutFalseHope(tc)
-            error39 = 'RuntimeError: Expected FPGA compatibility number 39.0, but got 38.1:\nThe FPGA image on your device is not compatible with this host code build.';
-            t = usrptest.imageAdvice('X310', error39);
-            for want = {'38.1','39.0','R2026a and R2026b','README.txt'}, tc.verifySubstring(t, want{1}); end
-            tc.verifyFalse(contains(t, 'press'), 'Both releases need the same image, so the other one cannot help.');
-            tc.verifySubstring(usrptest.imageAdvice('X310', 'no numbers in here'), 'README.txt');
+        function only39_2WithR2026aMayBeOpened(tc)
+            % MATLAB replaces any other image by itself, and that can go wrong
+            open = @(version, build, release) isempty(usrptest.keepClosed(struct('fpga',version,'build',build), release));
+            tc.verifyTrue(open('39.2','6a990d9','R2026a'));
+            tc.verifyFalse(open('39.2','6a990d9','R2026b')); tc.verifyFalse(open('39.2','6a990d9','R2027a'));
+            tc.verifyFalse(open('39.3','ccf87eb','R2026a')); tc.verifyFalse(open('39.2','fffffff-dirty','R2026a'));
+            tc.verifyFalse(open('39.2','','R2026a'));        tc.verifyFalse(open('','','R2026a'));
         end
-        function otherReleaseIsOfferedWithTheRightKey(tc)
-            % the start file always takes R2026a by itself, and Y always means the other one
-            tc.verifySubstring(usrptest.otherRelease('R2026b','Y'), 'press Y');
-            t = usrptest.otherRelease('R2026a','N'); tc.verifySubstring(t, 'R2026a'); tc.verifySubstring(t, 'press N');
+        function foundRadiosAreRead(tc)
+            % the output of uhd_find_devices
+            t = sprintf(['[INFO] [UHD] Win32; UHD_4.6.0.0-vendor\r\n-----\r\n-- UHD Device 0\r\n-----\r\nDevice Address:\r\n    serial: 30AD2D5\r\n    name: MyB210\r\n' ...
+                '    product: B210\r\n    type: b200\r\n\r\n-----\r\n-- UHD Device 1\r\n-----\r\nDevice Address:\r\n    serial: 31AB0C7\r\n    addr: 192.168.10.2\r\n' ...
+                '    fpga: HG\r\n    name: \r\n    product: X310\r\n    type: x300\r\n']);
+            f = usrptest.parseFound(t);
+            tc.verifyEqual({f.Platform}, {'B210','X310'}); tc.verifyEqual({f.SerialNum}, {'30AD2D5','31AB0C7'}); tc.verifyEqual({f.IPAddress}, {'','192.168.10.2'});
+            tc.verifyEmpty(usrptest.parseFound('No UHD Devices Found'));
+            f = usrptest.parseFound(sprintf('-- UHD Device 0\nDevice Address:\n    serial: \n    addr: 192.168.10.2\n    type: x300\n'));      % the serial cannot be read
+            tc.verifyEqual({f.Platform f.SerialNum f.IPAddress}, {'X310','','192.168.10.2'});
+        end
+        function onlyReadingProgramsOfTheDriverAreAllowed(tc)
+            for name = {'uhd_images_downloader','usrp_burn_mb_eeprom','cmd'}
+                tc.verifyError(@() usrptest.uhdTool(name{1}, 'type=x300'), 'usrptest:tool');
+            end
+        end
+        function otherReleaseIsOfferedForB210sOnly(tc)
+            t = usrptest.otherRelease('R2026b','Y'); for want = {'press Y','B210s only'}, tc.verifySubstring(t, want{1}); end
+            t = usrptest.otherRelease('R2026a','N'); tc.verifySubstring(t, 'press N'); tc.verifyFalse(contains(t, 'only'));
             tc.verifyEmpty(usrptest.otherRelease('',''));
+        end
+        function reasonForNotOpeningIsClear(tc)
+            t = usrptest.keepClosed(struct('fpga','39.3','build','ccf87eb'), 'R2026a');
+            for want = {'39.3','39.2','6a990d9','was not opened'}, tc.verifySubstring(t, want{1}); end
+            t = usrptest.keepClosed(struct('fpga','39.2','build','6a990d9'), 'R2026b');
+            for want = {'R2026b','R2026a','was not opened'}, tc.verifySubstring(t, want{1}); end
+        end
+        function buildOfAnOwnImageIsReadCompletely(tc)
+            t = sprintf('|   |   FPGA Version: 39.3\n|   |   FPGA git hash: fffffff-dirty\n|   |   |   |   Name: TwinRX RX0\n');
+            r = usrptest.describeRadio(tc.found('X310','192.168.10.2','31AB001'), t);
+            tc.verifyEqual({r.fpga, r.build}, {'39.3','fffffff-dirty'});
         end
         function installingTheAddOnMustNotEndWithANewImage(tc)
             for2955 = 'Wireless Testbench Support Package for NI USRP Radios'; forB210 = 'Communications Toolbox Support Package for USRP Radio';
@@ -157,14 +170,14 @@ classdef tRadios < matlab.unittest.TestCase
             tc.verifyFalse(contains(usrptest.addOnAdvice({}, forB210), 'close that window'), 'The B210 needs its setup for the USB driver.');
         end
         function b210WithTheWrongFirmwareIsOnlyPluggedInAgain(tc)
-            t = usrptest.imageAdvice('B210', '');
+            t = usrptest.b210FirmwareAdvice;
             tc.verifySubstring(t, 'Unplug it'); tc.verifyFalse(contains(t, 'image'));
         end
         function noAdviceEverAsksForANewImage(tc)
             % a cable or address fault must not end with a new image on a radio that worked
             near = usrptest.parseAdapters('192.168.10.1|1498|1 Gbps|Ethernet 2'); far = usrptest.parseAdapters('10.0.0.7|1500|866.7 Mbps|Wi-Fi');
             for t = {usrptest.missing2955Advice(near), usrptest.missing2955Advice(far), usrptest.missing2955Advice(near([])), ...
-                    usrptest.imageAdvice('X310',''), usrptest.addOnAdvice({}, 'Wireless Testbench Support Package for NI USRP Radios')}
+                    usrptest.addOnAdvice({}, 'Wireless Testbench Support Package for NI USRP Radios')}
                 tc.verifyFalse(contains(t{1}, {'radioSetup','Radio Setup','sdruload','load the image'}), t{1});
             end
         end

@@ -36,13 +36,15 @@ def main(address, version_file, log_file):
     for port in (COMMANDS, DATA, IMAGE, READBACK, FRAMESIZE):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((address, port)); sockets[s] = port
     print('stand-in ready at', address, file=log)
-    claimed, asked, links = 0.0, set(), 0
+    claimed, asked, links, callers = 0.0, set(), 0, set()
     while True:
         for s in select.select(list(sockets), [], [], 0.25)[0]:
             try:
                 packet, sender = s.recvfrom(65535)
             except ConnectionResetError:                # Windows reports a caller that has gone away
                 continue
+            if sender not in callers:
+                callers.add(sender); print('somebody new talks to the radio, port', sockets[s], file=log)
             if sockets[s] == DATA:                      # the driver accepted the radio and asks for its receiver parts
                 links += 1
                 if links in (1, 10, 100, 1000): print('data link used, packet %d: %s' % (links, packet[:24].hex()), file=log)

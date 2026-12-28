@@ -11,9 +11,9 @@ try
         list = more;
     end
     lines = arrayfun(@(q) sprintf('%s | %s | %s | %s', q.Platform, q.IPAddress, q.SerialNum, q.Status), found, 'UniformOutput', false);
-    log.keep('findsdru', strjoin(lines(:).', newline));
+    log.keep('radios found', strjoin(lines(:).', newline));
 catch e
-    log.keep('findsdru', e);
+    log.keep('searching', e);
     log.add('', 'Connection', 0, 'FAIL', 'The search for radios failed', ...
         ['If a VPN is on, switch it off and try again. MATLAB said: ' usrptest.oneLine(e.message)]);
     return

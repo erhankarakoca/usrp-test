@@ -3,7 +3,7 @@ function [info, status] = probesdru(which)
 b = VirtualBench.current; k = b.lookUp(which, which); status = 0;
 head = sprintf('[INFO] [UHD] Virtual radios; UHD_%s\n', getSDRuDriverVersion);
 if isempty(k), info = [head 'Error: LookupError: KeyError: No devices found']; status = 1; return; end
-r = b.Radios(k);
+r = b.Radios(k); if strcmp(r.Platform,'X310'), countProbe(b); end
 if strcmp(r.Image, 'lost'), info = [head 'Error: RuntimeError: x300 fw communication failure']; status = 1; return; end
 switch r.Status
     case 'Not compatible'
@@ -18,6 +18,7 @@ else
     card = sprintf('|   |     RX Dboard: %%s\n|   |   |       ID: TwinRX Rev C (0x0095)\n|   |   |   |       Name: TwinRX RX0\n|   |   |   |       Antennas: RX1, RX2\n');
     info = [head sprintf(['[INFO] [X300] X300 initialization sequence...\n|       Device: X-Series Device\n|   |       Mboard: X310\n|   |   revision: 11\n' ...
         '|   |   product: 30960\n|   |   ip-addr0: %s\n|   |   serial: %s\n|   |   FW Version: 6.1\n|   |   FPGA Version: %s\n|   |   FPGA git hash: %s\n' ...
-        '|   |   Time sources:  internal, external, gpsdo\n'], r.Address, r.Serial, r.Image, r.Build) sprintf(card,'0/Radio#0') sprintf(card,'0/Radio#1')];
+        '|   |   Time sources:  internal, external, gpsdo\n'], r.Address, r.Serial, r.Image, r.Build) sprintf(card,'0/Radio#0')];
+    if r.Cards > 1, info = [info sprintf(card,'0/Radio#1')]; end
 end
 end

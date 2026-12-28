@@ -9,7 +9,7 @@ for f = fresh(:).', at = place(f); focus(at) = true; end
 new = log.radios(focus); listens = any([new.usable]); sends = any([new.usable] & [new.txChannels] > 0);
 for k = find([log.radios.connected] & [log.radios.usable] & ~focus)
     s = log.radios(k).serial;
-    open = listens && (log.unproven(s, 'Transmit') || log.has(s, 'Transmit', 'WARN')) || sends && (log.unproven(s, 'Receive') || strcmp(log.verdict(s), 'INCOMPLETE'));
+    open = listens && (log.unproven(s, 'Transmit') || log.has(s, 'Transmit', 'WARN')) || sends && (log.unproven(s, 'Receive') || strcmp(log.verdict(s), 'INCOMPLETE') || log.has(s, 'Direction finding', 'INFO'));
     if open, at = place(here(strcmp(names, s))); focus(at) = true; end
 end
 usrptest.adviseMissing(log, can, windows, settings);

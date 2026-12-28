@@ -58,6 +58,7 @@ classdef Bench < handle
             b.closeAll();
             b.log.heading('Continuous reception', 4);
             b.steadyStreams();
+            b.directionFinding();
             b.log.heading('Bandwidth', 5);
             b.bandwidths();
             keep = b.links(b.focus([b.links.rx]) | b.focus([b.links.tx]));
@@ -107,7 +108,21 @@ classdef Bench < handle
         function list = open(b), list = find(~cellfun(@isempty, b.rx)); end
 
         function r = receiver(b, k, varargin)
-            r = usrptest.Receiver(b.radios(k), varargin{:}); r.patience = b.settings.patience;
+            r = usrptest.Receiver(b.radios(k), varargin{:}); r.patience = b.settings.patience; r.rest = b.settings.rest;
+            if ~isempty(b.radios(k).address), r.before = @() b.mustBeTheSame(b.radios(k)); end
+        end
+
+        function mustBeTheSame(b, radio)
+            % All 2955s share one address. If the cable has moved, the image of the radio
+            % that answers now was never read, so MATLAB must not open it.
+            for attempt = 1:5
+                now = usrptest.search(b.log, radio.address); serial = char(now(1).SerialNum);
+                if strcmp(serial, radio.serial), return; end
+                if ~isempty(serial), break; end
+                pause(b.settings.rest);                             % it may need a moment after the last connection
+            end
+            if isempty(serial), error('usrptest:gone', 'The radio does not answer any more.'); end
+            error('usrptest:otherRadio', 'Another radio (%s) answers at %s now. It was not opened.', serial, radio.address);
         end
 
         function s = aside(b, t, listeners)
@@ -555,7 +570,7 @@ classdef Bench < handle
 
         % ================= continuous reception =================
         function steadyStreams(b)
-            for k = find(b.focus & ~b.broken)
+            for k = find(b.focus & ~b.broken & ~[b.radios.isTwinRX])      % a 2955 does this in the direction finding test
               name = b.radios(k).serial; n = b.radios(k).rxChannels;
               b.log.say(sprintf('%s receives without a break', b.log.label(k, b.radios)));
               for attempt = 1:2
@@ -568,7 +583,7 @@ classdef Bench < handle
                     value = sprintf('%d x 1 MS/s for 3 s, %d of 60 blocks with lost samples', n, bad);
                     if bad == 0,     b.log.add(name, 'Receive', 0, 'PASS', value);
                     elseif bad <= 3, b.log.add(name, 'Receive', 0, 'WARN', value, 'The computer was briefly too busy. Close other programs and test again.');
-                    else,            b.log.add(name, 'Receive', 0, 'FAIL', value, 'The connection cannot keep up. Check the cable, the USB 3 port or the network adapter.');
+                    else,            b.log.add(name, 'Receive', 0, 'FAIL', value, 'The connection cannot keep up. Check the cable and the USB 3 port.');
                     end
                     b.closeReceiver(k); break
                 catch e
@@ -579,17 +594,72 @@ classdef Bench < handle
             end
         end
 
+        % ================= direction finding =================
+        function directionFinding(b)
+            % Set up like the direction finding example of MathWorks: four inputs at
+            % 1 MS/s, frames of 4000 samples, gain 60. No data may get lost, and the phase
+            % between the inputs, which gives the angle, has to hold still.
+            for k = find(b.focus & ~b.broken & [b.radios.isTwinRX])
+                name = b.radios(k).serial; test = 'Direction finding'; count = 500; size1 = 4000;
+                b.log.say(sprintf('%s receives on all inputs as for direction finding', b.log.label(k, b.radios)));
+                [t, c] = b.pickSender(k); tx = [];
+                if t > 0
+                    L = b.links([b.links.heard] & [b.links.rx] == k & [b.links.tx] == t & [b.links.txCh] == c);
+                    try
+                        tx = usrptest.Transmitter(b.radios(t), b.Rate, b.f0, 1:b.radios(t).txChannels, b.settings);
+                        tx.start(c, b.tone, max([L.txGain]), true, 0);
+                    catch e, b.log.keep([b.radios(t).serial ': sending for the direction finding test'], e); b.closeTransmitter(tx, t); tx = []; end
+                end
+                try
+                    b.rx{k} = b.receiver(k, b.Rate, 1:4, b.f0, struct('Samples',size1, 'Steady',true));
+                    if ~isempty(tx) && ~isempty(L), b.rx{k}.setGain(min(60, min([L.rxGain]))); end
+                    for i = 1:6, b.rx{k}.next(); end                % the first frames are allowed to stumble
+                    clock = tic; ready = isempty(tx);
+                    while ~ready && toc(clock) <= b.settings.startWait
+                        [~, clear] = usrptest.measurePhase(b.rx{k}.next()); ready = all(clear);
+                    end
+                    x = zeros(size1, 4, count, 'single'); bad = 0; whole = false(1,count);
+                    for i = 1:count
+                        [y, lost] = b.rx{k}.next(); bad = bad + lost; x(:,:,i) = y; whole(i) = ~lost;
+                    end
+                    value = sprintf('4 inputs at 1 MS/s, %d of %d frames complete', count - bad, count);
+                    dead = find(~any(any(x, 1), 3));
+                    if ~isempty(dead)
+                        b.log.add(name, test, 0, 'FAIL', value, sprintf('Input %s delivers only zeros.', strjoin(compose('%d', dead), ' and ')));
+                    elseif bad >= 0.05*count
+                        b.log.add(name, test, 0, 'FAIL', value, ['The network connection loses data. ' b.linkHint(k)]);
+                    else
+                        b.log.add(name, test, 0, 'PASS', value);
+                    end
+                    if isempty(tx)
+                        b.log.add(name, test, 0, 'INFO', 'the phase between the inputs was not checked', 'That needs the test signal of a B210. Connect one, and this radio is tested again.');
+                    elseif any(whole)
+                        phase = nan(count, 4); clear = false(count, 4);
+                        for i = find(whole), [phase(i,:), clear(i,:)] = usrptest.measurePhase(double(x(:,:,i))); end
+                        [status, value, note] = usrptest.judgePhase(phase, clear, size1/b.Rate);
+                        b.log.add(name, test, 0, status, value, note);
+                    end
+                    b.closeReceiver(k);
+                catch e
+                    b.closeReceiver(k); b.log.keep([name ': direction finding'], e); b.blame(k, test, 'Reception on all inputs failed', e);
+                end
+                b.closeTransmitter(tx, t);
+            end
+        end
+
         % ================= bandwidth =================
         function bandwidths(b)
             for k = find(b.focus & ~b.broken)
                 name = b.radios(k).serial; b.log.say(sprintf('%s tries higher and higher sample rates', b.log.label(k, b.radios)));
-                rates = [10 20 40]*1e6; if b.radios(k).isTwinRX, rates = [10 25 50 100]*1e6; end
+                is2955 = b.radios(k).isTwinRX; rates = [10 20 40]*1e6; if is2955, rates = [10 25 50 100]*1e6; end
+                if is2955 && b.radios(k).gbps <= 1, rates = [10 25]*1e6; end      % more does not fit through the cable
                 best = 0; width = ''; b.radios(k).bandwidth = 0;
                 [ok, m, why] = b.tryRate(k, 5e6, 1:b.radios(k).rxChannels);
                 if ok
                     for c = 1:numel(m), b.judgeBand(k, c, m(c), 5e6); end
                 else
-                    b.log.add(name, 'Bandwidth', 0, 'FAIL', sprintf('loses samples with %d channels at 5 MS/s', b.radios(k).rxChannels), [b.linkHint(k) why]);
+                    status = 'FAIL'; if is2955, status = 'INFO'; end      % direction finding only needs 1 MS/s, and that was tested
+                    b.log.add(name, 'Bandwidth', 0, status, sprintf('loses samples with %d channels at 5 MS/s', b.radios(k).rxChannels), [b.linkHint(k) why]);
                     rates = [5e6 rates]; %#ok<AGROW>
                 end
                 for rate = rates
@@ -602,6 +672,7 @@ classdef Bench < handle
                 b.radios(k).bestRate = best;
                 value = sprintf('one channel up to %g MS/s without losing samples%s', best/1e6, width);
                 if best >= b.settings.minimumRate, b.log.add(name, 'Bandwidth', 0, 'PASS', value);
+                elseif is2955, b.log.add(name, 'Bandwidth', 0, 'INFO', value, ['This is enough for direction finding, but not for wide signals. ' b.linkHint(k) why]);
                 else, b.log.add(name, 'Bandwidth', 0, 'FAIL', value, [b.linkHint(k) why]); end
             end
         end
@@ -623,7 +694,7 @@ classdef Bench < handle
                 hint = 'Plug it straight into a USB 3 port of the computer (often blue), without a hub, and use a USB 3 cable.';
                 if b.radios(k).usb == 2, hint = ['It is connected at USB 2 speed. ' hint]; end
             else
-                hint = 'Use a dedicated Gigabit (or faster) network adapter for this radio and follow "Configure Network Settings on Windows Host" in the MATLAB help.';
+                hint = 'Connect the radio straight to a network port of the computer that is used for nothing else, close other programs, and leave the Windows settings of the network card as they are.';
             end
         end
 

@@ -39,14 +39,13 @@ classdef LiveView < handle
 
         function d = describe(log)
             % everything the page shows, as plain data
-            names = {'Connection','Receive','Transmit','Signal strength','Bandwidth'};
             d = struct('virtual',strcmp(log.mode,'virtual'), 'phase',log.phase, 'headline',log.headline, 'detail',log.detail, ...
                 'step',log.step, 'report',log.report, 'time',posixtime(datetime('now','TimeZone','UTC')), 'radios',[], 'latest',{{}}, 'hints',{{}});
             d.radios = struct('model',{},'serial',{},'where',{},'here',{},'verdict',{},'speed',{},'tests',{},'notes',{});
             for r = log.radios
                 verdict = log.verdict(r.serial);
                 if any(strcmp(log.testing, r.serial)), verdict = 'TESTING'; end
-                tests = struct('name',names, 'status','');
+                names = usrptest.testNames(r.txChannels == 0); tests = struct('name',names, 'status','');
                 for i = 1:numel(names)
                     tests(i).status = usrptest.worst({log.entries(strcmp({log.entries.radio}, r.serial) & strcmp({log.entries.test}, names{i})).status});
                 end

@@ -11,7 +11,7 @@ while toc(clock) < settings.waitForNext*60
     pause(settings.lookEvery);
     if isfield(settings,'isCurrent') && ~settings.isCurrent(), return; end
     if toc(told) > 10, log.changed(); told = tic; end   % tells the live window that the test is still running
-    try [~, found] = evalc('findsdru'); catch, continue; end
+    try found = usrptest.search(log); catch, continue; end
     here = usrptest.uniqueRadios(found); names = {here.Key};
     seen = ismember(known, names);
     missed(seen) = 0; missed(~seen) = missed(~seen) + 1;

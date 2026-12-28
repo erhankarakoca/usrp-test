@@ -9,9 +9,11 @@ classdef Receiver < handle
     end
     properties
         patience = 5                            % seconds without any data before the radio counts as silent
+        rest = 2                                % seconds before a 2955 is asked again after a failed connection
+        before = @() 0                          % called before every connection; an error there prevents it
     end
     properties (Access = private)
-        dev, skip, steady, usualGain
+        dev, skip, steady, usualGain, connected = false
     end
     methods
         function obj = Receiver(radio, rate, channels, frequency, varargin)
@@ -25,10 +27,9 @@ classdef Receiver < handle
             n = numel(channels);
             if radio.isTwinRX
                 % One channel alone needs phase synchronization on; several
-                % channels are tuned separately, which needs no cables
-                % between the two receiver cards.
+                % channels work without it, which needs no cables between
+                % the two receiver cards.
                 alone = isequal(channels, 1);
-                if ~alone, frequency = frequency*ones(1,n); end
                 obj.gain = 60*ones(1,n);
                 obj.dev = comm.SDRuReceiver('Platform',radio.platform, 'IPAddress',radio.address, ...
                     'OutputDataType','single', 'IsTwinRXDaughterboard',true, 'EnableTwinRXPhaseSynchronization',alone, ...
@@ -41,7 +42,7 @@ classdef Receiver < handle
                     'OutputDataType','single', 'ChannelMapping',channels, 'MasterClockRate',clock, 'DecimationFactor',divider, ...
                     'Gain',obj.gain, 'CenterFrequency',frequency, 'SamplesPerFrame',options.Samples + obj.skip);
             end
-            obj.usualGain = obj.gain; obj.frequency = frequency(1);
+            obj.usualGain = obj.gain; obj.frequency = frequency;
             if ~obj.steady
                 obj.dev.EnableBurstMode = true;
                 obj.dev.NumFramesInBurst = options.Frames;
@@ -58,24 +59,44 @@ classdef Receiver < handle
         function resetGain(obj), obj.setGain(obj.usualGain); end
 
         function tune(obj, frequency)
-            if obj.radio.isTwinRX && numel(obj.channels) > 1, frequency = frequency*ones(1,numel(obj.channels)); end
-            obj.dev.CenterFrequency = frequency; obj.frequency = frequency(1);
+            obj.dev.CenterFrequency = frequency; obj.frequency = frequency;
         end
 
         function [x, lost] = read(obj)
             % one frame as it comes, one column per channel; empty when the radio has no data yet
-            [x, n, lost] = step(obj.dev);
+            [x, n, lost] = obj.ask();
             lost = lost > 0;
             if n < size(x,1), x = []; else, x = double(x(obj.skip+1:end,:)); end
         end
 
+        function [x, n, lost] = ask(obj)
+            % One step of the driver; the first one connects. A 2955 does not always answer
+            % at once while it is being set up. Only the two errors known for that are
+            % forgiven: after any other one nobody knows what the radio is doing.
+            for attempt = 1:5
+                if ~obj.connected, obj.before(); end
+                try [x, n, lost] = step(obj.dev); obj.connected = true; return
+                catch e
+                    late = contains(e.message, {'LateCommand','issued in the past'});
+                    if ~obj.radio.isTwinRX || attempt == 5 || ~late && ~contains(e.message, 'management transaction'), rethrow(e); end
+                    obj.errors{end+1} = e;
+                    if ~late || attempt > 1, obj.let(); end
+                    pause(obj.rest);
+                end
+            end
+        end
+
+        function let(obj), release(obj.dev); obj.connected = false; end
+
         function x = capture(obj)
-            % one complete, gap-free frame; a single driver error is forgiven by reconnecting
+            % one complete, gap-free frame; a single driver error is forgiven by
+            % reconnecting, but not if a 2955 could not be connected at all
             try
                 x = obj.frame();
             catch e
+                if obj.radio.isTwinRX && ~obj.connected, rethrow(e); end
                 obj.errors{end+1} = e;
-                release(obj.dev);
+                obj.let();
                 x = obj.frame();
             end
         end
@@ -91,9 +112,10 @@ classdef Receiver < handle
         function [x, lost] = next(obj)
             % The next frame with data. MathWorks documents that its receiver waits for
             % one, but "no data yet" may also come back at once: so tries and time count.
-            clock = tic; tries = 0;
+            % The first call also connects, which can take 20 seconds and does not count.
+            clock = []; tries = 0;
             while true
-                [x, lost] = obj.read(); tries = tries + 1;
+                [x, lost] = obj.read(); tries = tries + 1; if isempty(clock), clock = tic; end
                 if ~isempty(x), return; end
                 if tries >= 8 && toc(clock) > obj.patience
                     error('usrptest:noSamples', 'The radio was opened but delivered no usable samples.');

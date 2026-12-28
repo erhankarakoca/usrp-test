@@ -19,6 +19,7 @@ classdef Results < handle
         testing = {}                           % serial numbers of the radios being tested right now
         report = ''                            % file name of the newest report
         halt = ''                              % why no further radio may be connected
+        address2955 = '192.168.10.2'           % where a 2955 is searched for
         live = []                              % the live window, or empty
         details = {}                           % raw driver texts and full errors, for the log file
     end
@@ -92,6 +93,12 @@ classdef Results < handle
             % remember something for the log file: a text or an error with its full stack
             if isa(what, 'MException'), what = getReport(what, 'extended', 'hyperlinks', 'off'); end
             obj.details{end+1} = sprintf('--- %s\n%s\n', title, char(what));
+        end
+
+        function keepNew(obj, title, what)
+            % the same, but only if it is not the same text again: the search repeats while waiting
+            text = sprintf('--- %s\n%s\n', title, char(what));
+            if ~any(strcmp(obj.details, text)), obj.details{end+1} = text; end
         end
 
         function yes = has(obj, serial, test, status, channel)

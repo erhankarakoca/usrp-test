@@ -11,7 +11,8 @@ if errorlevel 1 goto nofolder
 if not exist "run_usrp_test.m" goto nofolder
 set "USRP_PROGRAM=%CD%"
 
-rem Look for MATLAB, R2026a first (its number in the registry is 26.1)
+rem Look for MATLAB, R2026a first (its number in the registry is 26.1).
+rem It is the only release that opens a USRP-2955; the others test B210s only.
 set "MATLAB_EXE="
 set "MATLAB_NAME="
 set "OTHER_EXE="
@@ -29,7 +30,7 @@ if not defined MATLAB_EXE goto nomatlab
 if not defined OTHER_EXE goto start
 
 echo This computer has MATLAB %MATLAB_NAME% and %USRP_OTHER_MATLAB%. The test uses %MATLAB_NAME%.
-choice /c YN /n /t 10 /d N /m "To use %USRP_OTHER_MATLAB% instead, press Y within 10 seconds. "
+choice /c YN /n /t 10 /d N /m "To test only B210s with %USRP_OTHER_MATLAB% instead, press Y within 10 seconds. "
 if errorlevel 2 goto start
 if not errorlevel 1 goto start
 set "MATLAB_EXE=%OTHER_EXE%"
@@ -75,6 +76,7 @@ goto done
 
 :nomatlab
 echo Neither MATLAB R2026a nor R2026b was found on this computer.
+echo A USRP-2955 needs R2026a. B210s can be tested with either.
 echo If it is installed in an unusual place, add its "bin" folder to the PATH and try again.
 set "CODE=3"
 goto done

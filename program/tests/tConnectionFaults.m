@@ -9,10 +9,52 @@ classdef tConnectionFaults < BenchTest
             r = tc.bench('old_firmware');
             tc.verifyEqual(tc.status(r,'192.168.10.2','Connection'), 'FAIL');       % its serial number cannot be read
             n = tc.notes(r,'192.168.10.2','FAIL');
-            for want = {'36.0','39.0','README.txt'}, tc.verifySubstring(n, want{1}); end
+            for want = {'36.0','39.2','was not opened'}, tc.verifySubstring(n, want{1}); end
+            tc.verifyFalse(VirtualBench.current.OpenedWrongImage);
             tc.verifySubstring(fileread(r.report), 'not readable');
             tc.passes(r, {tc.R2,tc.B1,tc.B2});
             tc.verifyEqual(r.overall, 'FAIL');
+        end
+        function otherImageIsNeverOpened(tc)
+            for scenario = {'image_39_3','image_custom','image_unreadable'}
+                r = tc.bench(scenario{1});
+                b = VirtualBench.current; tc.verifyEqual(b.Opened2955, 0, scenario{1}); tc.verifyFalse(b.AskedInDetail, scenario{1});
+                tc.verifySubstring(tc.notes(r,r.radios(2).serial,'FAIL'), 'was not opened');
+                tc.passes(r, {tc.B1}); tc.verifyEqual(r.overall, 'FAIL');
+            end
+        end
+        function otherReleaseTestsTheB210ButNeverOpensThe2955(tc)
+            out = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder; %#ok<NASGU>
+            s = usrp_test_settings; s.waitForNext = 0; s.release = 'R2026b'; %#ok<STRNU>
+            [~, r] = evalc('run_usrp_test("virtual", Scenario="typical", Folder=out, Show=false, Settings=s)');
+            b = VirtualBench.current; tc.verifyEqual([b.Opened2955 b.Prepared2955 b.Probed], [0 0 0]);
+            tc.verifySubstring(tc.notes(r,'','INFO'), 'B210s only');
+            tc.verifyEqual(tc.status(r,tc.R1,'Connection'), 'SKIP'); tc.verifySubstring(tc.notes(r,tc.R1,'SKIP'), 'R2026a');
+            tc.passes(r, {tc.B1}); tc.verifyEqual(r.overall, 'INCOMPLETE');
+        end
+        function swappedRadioIsNeverOpened(tc)
+            for scenario = {'swapped_after_reading','swapped_while_testing'}
+                r = tc.bench(scenario{1}); b = VirtualBench.current;
+                tc.verifyFalse(b.OpenedWrongImage, scenario{1}); tc.verifyEqual(tc.status(r,tc.R1,'Connection'), 'FAIL', scenario{1});
+                tc.verifySubstring(tc.notes(r,tc.R1,'FAIL'), 'only one 2955'); tc.passes(r, {tc.B1});
+            end
+        end
+        function radioWithOneReceiverCardIsNotOpened(tc)
+            r = tc.bench('one_card');
+            tc.verifyEqual(VirtualBench.current.Opened2955, 0); tc.verifySubstring(tc.notes(r,tc.R1,'FAIL'), '1 of 2 receiver cards');
+        end
+        function unknownErrorWhileConnectingIsNotRepeated(tc)
+            r = tc.bench('cannot_connect');                  % nobody knows what the radio is doing: leave it alone
+            tc.verifyEqual(VirtualBench.current.Opened2955, 1); tc.verifyEqual(tc.status(r,tc.R1,'Receive'), 'FAIL'); tc.passes(r, {tc.B1});
+        end
+        function connectingMayTakeLongerThanWaitingForData(tc)
+            r = tc.bench('slow_connect_not_waiting'); tc.passes(r, {tc.B1,tc.R1});
+        end
+        function slowConnectionSetupIsTriedAgain(tc)
+            for scenario = {'slow_to_connect','late_command'}
+                r = tc.bench(scenario{1}); tc.passes(r, {tc.B1,tc.R1});
+                tc.verifyTrue(contains(strjoin(r.results.details), {'management transaction','LateCommand'}));
+            end
         end
         function changedImageIsReported(tc)
             r = tc.bench('new_image');

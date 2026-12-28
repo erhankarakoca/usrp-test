@@ -6,6 +6,7 @@ arguments
 end
 fprintf('Checking radio connections...\n');
 b = VirtualBench.current;
+if ~isempty(char(which)) && ~options.StatusOnly && contains(char(which), '.'), b.AskedInDetail = true; end
 if isempty(char(which)), r = search(b); else, r = b.Radios(b.lookUp(which, which)); end
 if isempty(r)
     radios = struct('Platform','','IPAddress','','SerialNum','','Status','No devices found');

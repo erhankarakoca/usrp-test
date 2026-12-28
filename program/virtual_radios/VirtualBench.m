@@ -25,6 +25,14 @@ classdef VirtualBench < handle
         SetupClash = false          % nobody may use the receiver of a radio while its transmitter is being set up
         NonBlocking = false         % the receiver says "no data yet" at once instead of waiting for it
         ReleaseBreaksRx = false     % releasing the transmitter upsets the receiver of the same radio
+        OpenedWrongImage = false    % a 2955 was opened although its image does not belong to this MATLAB
+        Opened2955 = 0              % how often MATLAB opened a 2955
+        Probed = 0                  % how often the image of a 2955 was read
+        SwapAtProbe = Inf           % after this many readings another radio takes over the address
+    end
+    properties
+        Prepared2955 = 0            % how often MATLAB was asked for a receiver object for a 2955
+        AskedInDetail = false       % MATLAB's search looked into a 2955
     end
     properties (Access = private)
         Open = struct('radio',{},'role',{},'clock',{},'channels',{})
@@ -136,6 +144,24 @@ classdef VirtualBench < handle
                     r = r([1 3 4]); r(3).Address = r(2).Address; r(3).Plugged = false; r(2).NoAntenna = 2;
                     b.Plan = {@() b.plug(2,false), @() b.plug(3,true), @() b.swap(3,2)};
                 case 'not_waiting',   r = r([1 3]); b.NonBlocking = true;
+                case 'two_b210_one_2955', r = r(1:3);
+                case 'image_39_3',    r = r([1 3]); r(2).Image = '39.3'; r(2).Build = 'ccf87eb';   % the image of UHD 4.9
+                case 'image_custom',  r = r([1 3]); r(2).Build = 'fffffff-dirty';                  % somebody's own image
+                case 'image_unreadable', r = r([1 3]); r(2).Image = 'lost';
+                case 'slow_to_connect', r = r([1 3]); r(2).ConnectFails = 3;    % does not answer at once while it is being set up
+                case 'late_command',  r = r([1 3]); r(2).LateCommands = 2;
+                case 'slow_network',  r = r([1 3]); r(2).LinkRate = 8e6;        % enough for direction finding, not for more
+                case 'very_slow_network', r = r([1 3]); r(2).LinkRate = 2e6;    % not even enough for direction finding
+                case 'one_card',      r = r([1 3]); r(2).Cards = 1;             % one of its two receiver cards is missing
+                case 'slow_connect_not_waiting', r = r([1 3]); r(2).ConnectTime = 1.5; b.NonBlocking = true;
+                case 'cannot_connect', r = r([1 3]); r(2).ConnectFails = Inf; r(2).ConnectError = 'Could not create a UHD driver using IP addr ''192.168.10.2''.';
+                case 'swapped_after_reading'                   % another 2955 with another image takes the cable between reading and testing
+                    r = r([1 3 4]); r(3).Address = r(2).Address; r(3).Image = '39.3'; r(3).Build = 'ccf87eb'; b.Impostor = 3; b.SwapAtProbe = 1;
+                case 'swapped_while_testing'                   % ... or in the middle of the test
+                    r = r([1 3 4]); r(3).Address = r(2).Address; r(3).Image = '39.3'; r(3).Build = 'ccf87eb'; b.Impostor = 3;
+                case 'b210_joins_2955'
+                    r = r([1 3]); r(1).Plugged = false; b.Plan = {@() b.plug(1,true)};
+                case 'phase_drifts',  r = r([1 3]); r(2).PhaseDrift = 3;        % two of its inputs no longer share one clock
                 case 'image_lost',    r = r([1 3]); r(2).NewImage = 'lost';   % loading another image was interrupted
                 case 'new_image_and_stuck', r = r([1 3]); r(2).NewImage = '39.3'; b.StuckOn = true;
                 case 'new_image',     r = r([1 3]); r(2).NewImage = '39.3';   % MATLAB puts another image on the 2955 when it is first used
@@ -154,6 +180,7 @@ classdef VirtualBench < handle
         end
 
         % ---- connections ----
+        function countProbe(b), b.Probed = b.Probed + 1; end
         function plug(b, k, in), b.Radios(k).Plugged = in; end
         function renew(b, k), b.Radios(k).Status = 'Success'; b.Radios(k).Plugged = true; b.Radios(k).Fresh = true; end
         function hide(b, k), b.Radios(k).Hidden = 1; end
@@ -176,7 +203,7 @@ classdef VirtualBench < handle
             in = [b.Radios.Plugged];
             k = find(in & ((strcmp({b.Radios.Serial}, char(serial)) & ~isempty(char(serial))) | ...
                      (strcmp({b.Radios.Address}, char(address)) & ~isempty(char(address)))));
-            if any(k == b.Impostor) && b.Turns > 1, k = b.Impostor; end      % the other radio at this address takes over
+            if any(k == b.Impostor) && (b.Turns > 1 || b.Probed >= b.SwapAtProbe), k = b.Impostor; end      % the other radio at this address takes over
             if ~isempty(k), k = k(1); end
         end
 
@@ -202,6 +229,15 @@ classdef VirtualBench < handle
             if strcmp(platform,'B210') && channels + sum([mine.channels]) == 3
                 error('VirtualBench:channels', 'b200: 2 RX 1 TX and 1 RX 2 TX configurations not possible');   % as in the UHD source
             end
+            if strcmp(platform,'X310')
+                b.OpenedWrongImage = b.OpenedWrongImage || ~strcmp(r.Image,'39.2') || ~strcmp(r.Build,'6a990d9');
+                b.Opened2955 = b.Opened2955 + 1;
+            end
+            if r.ConnectFails > 0
+                b.Radios(k).ConnectFails = r.ConnectFails - 1;
+                error('VirtualBench:setup', '%s', r.ConnectError);
+            end
+            pause(r.ConnectTime);
             if strcmp(role,'receive'), b.mayUse(k); end
             if ~isempty(b.Radios(k).NewImage), b.Radios(k).Image = b.Radios(k).NewImage; b.Radios(k).Build = 'ccf87eb'; b.Radios(k).Silent = strcmp(b.Radios(k).Image,'lost'); end
             if strcmp(role,'receive'), b.Radios(k).Upset = false; b.Turns = b.Turns + strcmp(platform,'X310'); end
@@ -225,6 +261,13 @@ classdef VirtualBench < handle
             if calls >= b.Radios(k).HiccupAt || b.Radios(k).Upset
                 b.Radios(k).HiccupAt = NaN;
                 error('VirtualBench:hiccup', 'Could not execute UHD driver command: timeout while waiting for data.');
+            end
+        end
+
+        function lateCommand(b, k)
+            if b.Radios(k).LateCommands > 0
+                b.Radios(k).LateCommands = b.Radios(k).LateCommands - 1;
+                error('VirtualBench:late', 'ErrLateCommand - A stream command was issued in the past');
             end
         end
 
@@ -293,6 +336,7 @@ classdef VirtualBench < handle
                     y = steadyLines(f(abs(f) < fs/2), a(abs(f) < fs/2), fs, N, t0); y(1:first) = 0;
                     x = x + y;
                 end
+                if r.PhaseDrift && channel >= 3, x = x.*single(exp(2i*pi*r.PhaseDrift*(t0 + (0:N-1).'/fs))); end
                 if passing, x = x*10^(-12/20); if channel == max(1, 2 + 2*strcmp(r.Platform,'X310')), b.Radios(k).FadeOnceAt = NaN; end, end
                 x = x + (b.wifiBursts(carrier, fs, N) + b.publicSignals(k, channel, carrier, fs, N))*10^(g/20);
                 x = x + 0.01*conj(x) + 0.002;               % mirror image and DC offset
@@ -380,7 +424,7 @@ end
 function r = radio(platform, address, serial, place, ppm)
 r = struct('Platform',platform,'Address',address,'Serial',serial,'Status','Success','Place',place,'Ppm',ppm, ...
     'Usb',3,'LinkRate',61.44e6,'RxDead',[],'TxDead',[],'NoAntenna',[],'Silent',false,'GainStuck',false,'HalfBand',false,'CrashOnAir',false,'FadeOnceAt',NaN,'TxCrashAt',NaN,'TxCut',[],'HiccupAt',NaN,'FailsAbove',Inf, ...
-    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','');
+    'AntennaLoss',38,'TxWeak',[],'LoseBurst',false,'Hidden',0,'TxFailsAbove',Inf,'Upset',false,'Plugged',true,'Fresh',true,'Elsewhere',false,'TxHiccup',false,'Image','39.2','Build','6a990d9','NewImage','','ConnectFails',0,'ConnectError','RfnocError: Timed out getting recv buff for management transaction','ConnectTime',0,'LateCommands',0,'PhaseDrift',0,'Cards',2);
 if strcmp(platform,'X310'), r.TxDead = [1 2]; r.Usb = 0; r.LinkRate = 25e6; end   % 1 Gigabit link
 end
 

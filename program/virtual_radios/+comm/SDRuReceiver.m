@@ -26,7 +26,10 @@ classdef SDRuReceiver < matlab.System
 
     methods
         function obj = SDRuReceiver(varargin), setProperties(obj, nargin, varargin{:}); end
-        function set.Platform(obj, p), obj.Platform = virtualRules.platform(p); end
+        function set.Platform(obj, p)
+            obj.Platform = virtualRules.platform(p); b = VirtualBench.current;
+            b.Prepared2955 = b.Prepared2955 + strcmp(obj.Platform, 'X310');
+        end
     end
 
     methods (Access = protected)
@@ -47,7 +50,7 @@ classdef SDRuReceiver < matlab.System
                     assert(isscalar(unique(obj.CenterFrequency)), 'With phase synchronization all channels share one CenterFrequency.');
                 else
                     assert(n >= 2 && n <= 4 && numel(unique(c)) == n && all(ismember(c,1:4)), 'Without phase synchronization ChannelMapping needs 2 to 4 different channels.');
-                    assert(numel(obj.CenterFrequency) == n, 'Without phase synchronization CenterFrequency needs one value per channel.');
+                    assert(any(numel(obj.CenterFrequency) == [1 n]), 'CenterFrequency needs one value, or one per channel.');
                 end
                 assert(all(obj.CenterFrequency >= 10e6 & obj.CenterFrequency <= 6e9), 'CenterFrequency of TwinRX is 10 MHz to 6 GHz.');
                 top = 93;
@@ -80,7 +83,7 @@ classdef SDRuReceiver < matlab.System
             if r.CrashOnAir && ~isempty(b.OnAir)
                 error('VirtualBench:crash', 'RfnocError: OpTimeout: Control operations timed out waiting for ACK');
             end
-            passHiccup(b, obj.Radio, obj.Calls);
+            passHiccup(b, obj.Radio, obj.Calls); lateCommand(b, obj.Radio);
             if fs > r.FailsAbove, error('VirtualBench:fast', 'RfnocError: OpTimeout: Control operations timed out waiting for ACK'); end
             tooFast = fs*n > r.LinkRate; air = obj.Air;
             if obj.EnableBurstMode
