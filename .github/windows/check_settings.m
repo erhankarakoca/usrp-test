@@ -1,7 +1,7 @@
 function check_settings
 %CHECK_SETTINGS Does the real driver accept every combination of settings that the test uses?
-%   No radio is connected here, so every attempt has to end with "no such radio". The
-%   driver looks at the settings first: one that it refuses gives another message.
+%   No radio is connected here, so every attempt has to end with "no such radio".
+%   Wrong settings are tried as well: they show whether the driver would tell.
 root = fileparts(fileparts(fileparts(mfilename('fullpath')))); addpath(root, fullfile(root,'program')); bad = 0;
 fprintf('\nR%s, driver %s\n', version('-release'), getSDRuDriverVersion);
 s = usrp_test_settings; s.settle = 0.3; s.startWait = 3;
@@ -10,6 +10,19 @@ r2955 = struct('platform','X310','address','192.168.10.77','serial','','isTwinRX
 burst = @(rate) struct('Samples',max(131072, 2^nextpow2(rate*0.005)), 'Frames',max(ceil(0.1*rate/max(131072, 2^nextpow2(rate*0.005))), 2));
 tone = usrptest.makeTone(1e6, 100e3, 0.5);
 
+fprintf('\n################ wrong on purpose\n');
+wrong('B210 with two channels at 40 MHz', 'Platform','B210','SerialNum',b210.serial,'ChannelMapping',[1 2],'MasterClockRate',40e6,'DecimationFactor',4);
+wrong('B210 with a divider of 130.5',     'Platform','B210','SerialNum',b210.serial,'MasterClockRate',20e6,'DecimationFactor',130.5);
+wrong('B210 at 70 MHz',                   'Platform','B210','SerialNum',b210.serial,'MasterClockRate',70e6,'DecimationFactor',4);
+wrong('B210 with three channels',         'Platform','B210','SerialNum',b210.serial,'ChannelMapping',[1 2 3],'MasterClockRate',20e6,'DecimationFactor',4);
+wrong('B210 with three gains',            'Platform','B210','SerialNum',b210.serial,'ChannelMapping',[1 2],'Gain',[1 2 3],'MasterClockRate',20e6,'DecimationFactor',4);
+if strcmp(version('-release'), '2026a')
+    twin = {'Platform','X310','IPAddress',r2955.address,'IsTwinRXDaughterboard',true};
+    wrong('2955, one input without phase synchronization', twin{:}, 'EnableTwinRXPhaseSynchronization',false,'ChannelMapping',1,'DecimationFactor',200);
+    wrong('2955 at 184.32 MHz',                            twin{:}, 'ChannelMapping',1:4,'MasterClockRate',184.32e6,'DecimationFactor',200);
+    wrong('2955 with a divider of 130.5',                  twin{:}, 'ChannelMapping',1:4,'MasterClockRate',200e6,'DecimationFactor',130.5);
+    wrong('2955 with five inputs',                         twin{:}, 'ChannelMapping',1:5,'MasterClockRate',200e6,'DecimationFactor',200);
+end
 fprintf('\n################ receiving with a B210\n');
 receive('tone tests, two channels',      b210, 1e6, 1:2, {});
 receive('continuous, two channels',      b210, 1e6, 1:2, {'Samples',50000,'Steady',true});
@@ -29,6 +42,8 @@ for rate = [5 10 20 25 40 50]*1e6
 end
 w = usrptest.makeComb(5e6, 4e6, 0.5); send('5 MS/s, two channels', 5e6, 1:2, w);
 
+fprintf('\n################ sending in the background\n'); background();
+
 fprintf('\n################ other MATLAB programs\n');
 before = usrptest.otherMatlabs('real'); fprintf('running now: %s, this one is %d\n', mat2str(before), feature('getpid'));
 folder = tempname; mkdir(folder); copyfile(fullfile(getenv('SystemRoot'),'System32','PING.EXE'), fullfile(folder,'MATLAB.exe'));
@@ -45,16 +60,39 @@ if bad > 0, error('%d checks failed.', bad); end
     end
     function send(name, rate, channels, waveform)
         lastwarn('');
+        [clock, divider] = usrptest.b210Clock(rate); data = zeros(numel(waveform), numel(channels)); data(:,1) = waveform;
+        t = comm.SDRuTransmitter('Platform','B210','SerialNum',b210.serial,'ChannelMapping',channels,'CenterFrequency',2.45e9,'Gain',zeros(1,numel(channels)), ...
+            'MasterClockRate',clock,'InterpolationFactor',divider); t.Gain = [35 0*channels(2:end)];
+        try step(t, complex(data)); judge(name, 'it says that it transmits without a radio'); catch e, judge(name, e.message); end
+        try release(t); catch, end
+    end
+    function wrong(name, varargin)
         try
-            t = usrptest.Transmitter(b210, rate, 2.45e9, channels, s); tidy = onCleanup(@() t.close());
-            t.start(1, waveform, 35, true, 0); judge(name, 'it says that it transmits without a radio');
-        catch e, judge(name, e.message); end
+            d = comm.SDRuReceiver(varargin{:}); tidy = onCleanup(@() release(d)); step(d); said = 'no complaint at all';
+        catch e, said = e.message; end
+        said = strtrim(regexprep(said, '\s+', ' ')); fprintf('      %s: %s\n', name, said(1:min(end,330)));
+    end
+    function background
+        % what a transmission in the background does when there is no radio
+        t = usrptest.Transmitter(b210, 1e6, 2.45e9, 1:2, s); clock = tic; dev = comm.SDRuTransmitter('Platform','B210','SerialNum',b210.serial,'MasterClockRate',20e6,'InterpolationFactor',20);
+        try, said = evalc('transmitRepeat(dev, complex(tone))'); catch e, said = ['ERROR ' e.message]; end
+        fprintf('      after %.1f s transmitRepeat says: %s\n', toc(clock), strtrim(regexprep(said, '\s+', ' ')));
+        for k = 1:9
+            try, on = isTransmitting(dev); catch e, on = ['ERROR ' e.message]; end
+            fprintf('      after %.1f s isTransmitting says %s\n', toc(clock), string(on)); pause(3);
+        end
+        try, said = evalc('stopTransmission(dev)'); catch e, said = ['ERROR ' e.message]; end
+        fprintf('      after %.1f s stopTransmission says: %s\n', toc(clock), strtrim(regexprep(said, '\s+', ' ')));
+        try, said = evalc('release(dev)'); catch e, said = ['ERROR ' e.message]; end
+        fprintf('      after %.1f s release says: %s\n', toc(clock), strtrim(regexprep(said, '\s+', ' ')));
+        try, t.start(1, tone, 35, true, 12); said = 'no error'; catch e, said = e.message; end
+        fprintf('      after %.1f s our own transmitter says: %s\n', toc(clock), strtrim(regexprep(said, '\s+', ' '))); t.close();
     end
     function judge(name, said)
         % the message has to be about the missing radio and about nothing else
         said = strtrim(regexprep(said, '\s+', ' ')); fprintf('      %s: %s\n', name, said(1:min(end,330)));
         w = lastwarn; if ~isempty(w), fprintf('      warning: %s\n', regexprep(w, '\s+', ' ')); end
-        check(name, ~isempty(regexpi(said, 'not respond|no device|could not create|not found|did not start|KeyError', 'once')));
+        check(name, ~isempty(regexpi(said, 'not respond|unable to find|no device|could not create|not found|KeyError', 'once')));
     end
     function check(what, ok), if ok, fprintf('ok    %s\n', what); else, bad = bad + 1; fprintf('FAIL  %s\n', what); end, end
 end
